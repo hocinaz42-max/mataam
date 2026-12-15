@@ -79,7 +79,13 @@ export async function renderSales(view, dayArg) {
       </div>
       <button class="btn big ocr" id="ocrBtn" type="button" hidden>🤖 ${t('ocrRead')}</button>
       <p class="ocr-warn" id="ocrWarn" hidden></p>
-      ${settings.gemini_key ? '' : `<p class="muted small">💡 ${t('ocrHintKey')}</p>`}
+      <div id="keyBox" class="key-box" ${settings.gemini_key ? 'hidden' : ''}>
+        <p>🔑 ${t('ocrPasteKey')}</p>
+        <div class="row">
+          <input id="keyIn" type="text" autocomplete="off" dir="ltr" placeholder="AIza...">
+          <button class="btn primary" id="keySave" type="button">💾 ${t('save')}</button>
+        </div>
+      </div>
     </section>
 
     <section class="card">
@@ -165,7 +171,7 @@ export async function renderSales(view, dayArg) {
   async function runOcr(auto = false) {
     if (ocrBusy) return;
     if (!settings.gemini_key) {
-      if (!auto) { toast(t('ocrNoKey'), 'err'); setTimeout(() => go('#/settings'), 1500); }
+      if (!auto) { toast(t('ocrNoKey'), 'err'); $('#keyIn').focus(); }
       return;
     }
     const btn = $('#ocrBtn');
@@ -205,6 +211,17 @@ export async function renderSales(view, dayArg) {
     }
   }
   $('#ocrBtn').onclick = () => runOcr();
+  $('#keySave').onclick = async () => {
+    const k = $('#keyIn').value.trim();
+    if (!/^AIza[\w-]{20,}$/.test(k)) { toast(t('ocrBadKey'), 'err'); return; }
+    try {
+      await db.saveSettings({ gemini_key: k });
+      settings.gemini_key = k;
+      $('#keyBox').hidden = true;
+      toast(t('geminiSaved'));
+      runOcr();
+    } catch (err) { console.error(err); toast(t('saveError'), 'err'); }
+  };
   $('#photoDel').onclick = () => { pendingPhoto = null; removePhoto = true; drawPhoto(); setDirty(); };
 
   $('#prev').onclick = () => go(`#/sales/${addDays(day, -1)}`);
