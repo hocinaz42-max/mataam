@@ -58,7 +58,7 @@ export async function renderSettings(view) {
       <button class="btn danger" id="logout">🚪 ${t('logout')}</button>
     </section>
 
-    <p class="muted small center">v9 · ${mode === 'demo' ? 'demo' : 'online'}</p>
+    <p class="muted small center">v10 · ${mode === 'demo' ? 'demo' : 'online'}</p>
   `;
 
   $('#sf').onsubmit = async e => {

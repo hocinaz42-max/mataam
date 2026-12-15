@@ -196,6 +196,9 @@ export async function renderSales(view, dayArg) {
       console.error(err);
       const map = { badkey: 'ocrBadKey', quota: 'ocrQuota', network: 'ocrNet' };
       toast(t(map[err.code] || 'ocrFail'), 'err');
+      const warn = $('#ocrWarn');   // تفاصيل الخطأ (تساعد على الإصلاح)
+      warn.textContent = `⚠️ ${t(map[err.code] || 'ocrFail')} · ${err.code || err.name || ''} ${String(err.message || '').slice(0, 160)}`;
+      warn.hidden = false;
     } finally {
       ocrBusy = false; btn.disabled = false;
       btn.textContent = `🤖 ${t('ocrRead')}`;
