@@ -1,6 +1,7 @@
 import { t, fmtMoney, fmtPct, fmtDays, fmtDayLong, fmtDayShort, fmtDateTime } from '../i18n.js';
 import { db, METHODS, computeSale, parseAmount, isoDay, addDays, compressImage } from '../db.js';
 import { $, esc, toast, guard, go, live } from '../ui.js';
+import { readSheet } from '../ocr.js';
 
 const META = {
   cb:                { icon: '💳', color: 'm-cb',   code: 'CB' },
@@ -76,6 +77,9 @@ export async function renderSales(view, dayArg) {
         <button class="btn" id="galBtn" type="button">🖼️ ${t('fromGallery')}</button>
         <button class="btn danger" id="photoDel" hidden>${t('removePhoto')}</button>
       </div>
+      <button class="btn big ocr" id="ocrBtn" type="button" hidden>🤖 ${t('ocrRead')}</button>
+      <p class="ocr-warn" id="ocrWarn" hidden></p>
+      ${settings.gemini_key ? '' : `<p class="muted small">💡 ${t('ocrHintKey')}</p>`}
     </section>
 
     <section class="card">
@@ -117,6 +121,7 @@ export async function renderSales(view, dayArg) {
     box.innerHTML = url ? `<a href="${url}" target="_blank" rel="noopener"><img src="${url}" alt=""></a>` : '';
     $('#photoBtn').textContent = url ? `🔄 ${t('changePhoto')}` : `📷 ${t('addPhoto')}`;
     $('#photoDel').hidden = !url;
+    $('#ocrBtn').hidden = !url || state.closed;
   }
 
   // ---------- الأحداث ----------
@@ -150,8 +155,53 @@ export async function renderSales(view, dayArg) {
     pendingPhoto = await compressImage(f);
     removePhoto = false;
     e.target.value = '';
-    drawPhoto(); setDirty();
+    await drawPhoto(); setDirty();
+    // قراءة تلقائية إذا كانت الخانات فارغة
+    if (!state.closed && METHODS.every(k => !Number(state[k]))) runOcr(true);
   };
+
+  // ---------- قراءة الأرقام من الصورة (Gemini) ----------
+  let ocrBusy = false;
+  async function runOcr(auto = false) {
+    if (ocrBusy) return;
+    if (!settings.gemini_key) {
+      if (!auto) { toast(t('ocrNoKey'), 'err'); setTimeout(() => go('#/settings'), 1500); }
+      return;
+    }
+    const btn = $('#ocrBtn');
+    try {
+      ocrBusy = true; btn.disabled = true;
+      btn.textContent = `⏳ ${t('ocrReading')}`;
+      let blob = pendingPhoto;
+      if (!blob && state.photo_path) blob = await (await fetch(await db.photoUrl(state.photo_path))).blob();
+      if (!blob) return;
+      const { amounts, total, count } = await readSheet(blob, settings.gemini_key);
+      if (!count) { toast(t('ocrNothing'), 'err'); return; }
+      METHODS.forEach(k => {
+        state[k] = amounts[k];
+        const inp = view.querySelector(`[data-k="${k}"]`);
+        inp.value = amountStr(amounts[k]);
+        inp.classList.toggle('ocr-filled', amounts[k] > 0);
+      });
+      drawTotals(); setDirty();
+      const sum = METHODS.reduce((a, k) => a + amounts[k], 0);
+      const warn = $('#ocrWarn');
+      if (total != null && Math.abs(total - sum) > 0.009) {
+        warn.textContent = t('ocrTotalWarn', { w: fmtMoney(total), r: fmtMoney(sum) });
+        warn.hidden = false;
+      } else warn.hidden = true;
+      toast(t('ocrDone'), 'ok');
+      $('#amounts').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } catch (err) {
+      console.error(err);
+      const map = { badkey: 'ocrBadKey', quota: 'ocrQuota', network: 'ocrNet' };
+      toast(t(map[err.code] || 'ocrFail'), 'err');
+    } finally {
+      ocrBusy = false; btn.disabled = false;
+      btn.textContent = `🤖 ${t('ocrRead')}`;
+    }
+  }
+  $('#ocrBtn').onclick = () => runOcr();
   $('#photoDel').onclick = () => { pendingPhoto = null; removePhoto = true; drawPhoto(); setDirty(); };
 
   $('#prev').onclick = () => go(`#/sales/${addDays(day, -1)}`);

@@ -261,6 +261,7 @@ export async function exportBackup() {
     ...['employees', 'payroll_months', 'payroll_payments', 'partner_withdrawals', 'cash_movements'].map(tb => db.rows(tb)),
   ]);
   const [employees, payroll_months, payroll_payments, partner_withdrawals, cash_movements] = rest;
+  delete settings.gemini_key; // المفتاح لا يُوضع في ملف النسخة الاحتياطية
   const data = {
     app: 'mataam', version: 5, exported_at: new Date().toISOString(), exported_by: db.me()?.name,
     partners: db.partners(),

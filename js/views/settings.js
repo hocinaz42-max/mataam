@@ -33,6 +33,15 @@ export async function renderSettings(view) {
       <button class="btn big primary" type="submit">💾 ${t('save')}</button>
     </form>
 
+    <form class="card form" id="gf">
+      <h3>🤖 ${t('geminiTitle')} ${s.gemini_key ? `<small>${t('geminiOn')}</small>` : ''}</h3>
+      <label>🔑 ${t('geminiKey')}
+        <input name="gemini_key" type="password" autocomplete="off" dir="ltr" value="${esc(s.gemini_key || '')}" placeholder="AIza...">
+      </label>
+      <p class="muted small">${t('geminiHint')}</p>
+      <button class="btn" type="submit">💾 ${t('save')}</button>
+    </form>
+
     <section class="card" id="cats"></section>
 
     <section class="card">
@@ -49,7 +58,7 @@ export async function renderSettings(view) {
       <button class="btn danger" id="logout">🚪 ${t('logout')}</button>
     </section>
 
-    <p class="muted small center">v8 · ${mode === 'demo' ? 'demo' : 'online'}</p>
+    <p class="muted small center">v9 · ${mode === 'demo' ? 'demo' : 'online'}</p>
   `;
 
   $('#sf').onsubmit = async e => {
@@ -69,6 +78,12 @@ export async function renderSettings(view) {
       console.error(err);
       toast(t('saveError'), 'err');
     }
+  };
+  $('#gf').onsubmit = async e => {
+    e.preventDefault();
+    const k = new FormData(e.target).get('gemini_key').trim();
+    try { await db.saveSettings({ gemini_key: k || null }); toast(t('geminiSaved')); }
+    catch (err) { console.error(err); toast(t('saveError'), 'err'); }
   };
   await drawCategories();
   view.querySelectorAll('[data-lang]').forEach(b => b.onclick = () => { setLang(b.dataset.lang); location.reload(); });
