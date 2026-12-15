@@ -1,6 +1,6 @@
 // يحفظ ملفات التطبيق في الهاتف ليفتح بسرعة حتى مع إنترنت ضعيف.
 // غيّر رقم النسخة عند كل تحديث للتطبيق.
-const VERSION = 'v7';
+const VERSION = 'v8';
 const CACHE = 'mataam-' + VERSION;
 const FILES = [
   './', './index.html', './manifest.webmanifest', './css/style.css',
@@ -18,7 +18,7 @@ const FILES = [
 ];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys()
@@ -31,7 +31,7 @@ self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
   e.respondWith(
-    fetch(e.request)
+    fetch(new Request(e.request.url, { cache: 'no-cache' }))
       .then(res => { const copy = res.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); return res; })
       .catch(() => caches.match(e.request, { ignoreSearch: true }).then(r => r || caches.match('./index.html')))
   );

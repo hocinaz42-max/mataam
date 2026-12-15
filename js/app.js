@@ -138,6 +138,13 @@ export async function start() {
 
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   navigator.serviceWorker.register('./sw.js').catch(() => {});
+  // عند وصول نسخة جديدة من التطبيق: أعد التحميل تلقائياً (إلا إذا كان هناك إدخال غير محفوظ).
+  const hadController = !!navigator.serviceWorker.controller;
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || reloaded || guard.dirty) return;
+    reloaded = true; location.reload();
+  });
 }
 
 start();
