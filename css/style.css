@@ -438,3 +438,15 @@ a.card.alert { display: flex; flex-direction: column; }
 .key-box { margin-top: 10px; padding: 12px; border-radius: 12px; background: #eff6ff; border: 2px dashed #2563eb; }
 .key-box p { margin: 0 0 8px; font-weight: 700; }
 .key-box input { flex: 2; min-width: 0; font-size: 16px; padding: 10px; border-radius: 10px; border: 1px solid #93c5fd; }
+
+/* الجدول الأسبوعي للعمال */
+.wk-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 6px 0 10px; }
+.wk-scroll { overflow-x: auto; }
+.wk { width: 100%; border-collapse: collapse; font-size: 13px; }
+.wk th, .wk td { text-align: center; padding: 6px 1px; border-bottom: 1px solid #0000000f; }
+.wk th small { display: block; font-weight: 400; color: var(--muted, #888); font-size: 11px; }
+.wk th.today { color: var(--violet, #7c3aed); }
+.wk td.nm { text-align: start; font-weight: 700; max-width: 96px; overflow-wrap: anywhere; padding-inline-end: 4px; }
+.wk td.nm small { display: block; font-weight: 400; color: var(--violet, #7c3aed); white-space: nowrap; }
+.wk input[type=checkbox] { width: 26px; height: 26px; accent-color: var(--violet, #7c3aed); margin: 0; }
+.wk-week { display: flex; align-items: center; gap: 8px; min-height: 44px; justify-content: flex-start; }

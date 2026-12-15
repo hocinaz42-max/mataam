@@ -340,3 +340,49 @@ begin
     end;
   end loop;
 end $$;
+
+-- =====================================================================
+--  المرحلة 6: العمال باليوم أو بالأسبوع (جدول الحضور الأسبوعي)
+-- =====================================================================
+alter table public.employees add column if not exists pay_type text not null default 'month';
+alter table public.employees add column if not exists day_rate numeric(10,2) not null default 0;
+alter table public.employees add column if not exists weekend_rate numeric(10,2) not null default 0;
+alter table public.employees add column if not exists week_rate numeric(10,2) not null default 0;
+do $$
+begin
+  alter table public.employees add constraint employees_pay_type_chk check (pay_type in ('month', 'day', 'week'));
+exception when duplicate_object then null;
+end $$;
+do $$
+begin
+  alter table public.employees add constraint employees_rates_chk check (day_rate >= 0 and weekend_rate >= 0 and week_rate >= 0);
+exception when duplicate_object then null;
+end $$;
+
+-- ---------- أيام العمل: سطر لكل عامل في كل يوم اشتغل فيه (للعامل بالأسبوع: يوم الإثنين) ----------
+create table if not exists public.work_days (
+  id          bigint generated always as identity primary key,
+  employee_id bigint not null references public.employees on delete cascade,
+  day         date not null,
+  amount      numeric(10,2) not null default 0 check (amount >= 0),   -- أجرة ذلك اليوم وقت التسجيل
+  created_by uuid references public.profiles, created_at timestamptz,
+  updated_by uuid references public.profiles, updated_at timestamptz,
+  unique (employee_id, day)
+);
+create index if not exists work_days_day_idx on public.work_days (day);
+
+do $$
+declare tb text := 'work_days';
+begin
+  execute format('drop trigger if exists %I on public.%I', tb || '_stamp', tb);
+  execute format('create trigger %I before insert or update on public.%I for each row execute function public.stamp_row()', tb || '_stamp', tb);
+  execute format('drop trigger if exists %I on public.%I', tb || '_log', tb);
+  execute format('create trigger %I after insert or update or delete on public.%I for each row execute function public.log_change(''id'')', tb || '_log', tb);
+  execute format('alter table public.%I enable row level security', tb);
+  execute format('drop policy if exists %I on public.%I', tb || '_all', tb);
+  execute format('create policy %I on public.%I for all to authenticated using (public.is_member()) with check (public.is_member())', tb || '_all', tb);
+  begin
+    execute format('alter publication supabase_realtime add table public.%I', tb);
+  exception when others then null;
+  end;
+end $$;

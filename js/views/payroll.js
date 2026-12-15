@@ -1,5 +1,5 @@
-import { t, fmtMoney, fmtMonth, fmtDayShort, fmtDateTime } from '../i18n.js';
-import { db, parseAmount, isoDay, addMonths, monthRange } from '../db.js';
+import { t, getLang, fmtMoney, fmtMonth, fmtDayShort, fmtDateTime } from '../i18n.js';
+import { db, parseAmount, isoDay, addMonths, addDays, monthRange } from '../db.js';
 import { $, esc, toast, guard, go, live } from '../ui.js';
 
 const r2 = n => Math.round((Number(n) || 0) * 100) / 100;
@@ -48,6 +48,90 @@ export async function loadPayrollMonth(ym) {
   };
 }
 
+
+// =====================================================================
+//  العمال باليوم أو بالأسبوع: جدول الحضور، والأجرة تُحسب وحدها
+// =====================================================================
+export const isDaily = e => e && (e.pay_type === 'day' || e.pay_type === 'week');
+const dow = d => new Date(d + 'T12:00:00').getDay();               // 0 = الأحد
+export const mondayOf = d => addDays(d, -((dow(d) + 6) % 7));
+export function rateFor(e, d) {
+  if (e.pay_type === 'week') return Number(e.week_rate) || 0;
+  const we = Number(e.weekend_rate) || 0;
+  return we > 0 && (dow(d) === 0 || dow(d) === 6) ? we : Number(e.day_rate) || 0;
+}
+const WD = { ar: ['إثن', 'ثلا', 'أرب', 'خمي', 'جمع', 'سبت', 'أحد'], fr: ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'] };
+
+// يجعل راتب الشهر = مجموع أيام العمل المسجّلة (فتبقى الأرباح والتقارير صحيحة)
+export async function syncWorkMonth(empId, ym) {
+  const [from, to] = monthRange(ym);
+  const [days, rows] = await Promise.all([
+    db.rows('work_days', { eq: { employee_id: empId }, gte: { day: from }, lte: { day: to } }),
+    db.rows('payroll_months', { eq: { employee_id: empId, month: ym } }),
+  ]);
+  const net = r2(days.reduce((a, x) => a + Number(x.amount), 0));
+  const cur = rows[0];
+  if (cur) { if (Number(cur.net_due) !== net || Number(cur.charges)) await db.save('payroll_months', { id: cur.id, employee_id: empId, month: ym, net_due: net, charges: 0, note: cur.note }); }
+  else if (net) await db.save('payroll_months', { employee_id: empId, month: ym, net_due: net, charges: 0 });
+}
+
+async function toggleWork(emp, d, on) {
+  const ex = await db.rows('work_days', { eq: { employee_id: emp.id, day: d } });
+  if (on && !ex.length) await db.save('work_days', { employee_id: emp.id, day: d, amount: rateFor(emp, d) });
+  if (!on) for (const x of ex) await db.remove('work_days', x.id);
+  await syncWorkMonth(emp.id, d.slice(0, 7));
+}
+
+let wkStart = null, wkBusy = 0;
+async function drawWeek(box, ym, onDone) {
+  const today = isoDay();
+  if (!wkStart) wkStart = mondayOf(ym === today.slice(0, 7) ? today : monthRange(ym)[1]);
+  const ds = [...Array(7)].map((_, i) => addDays(wkStart, i));
+  const [emps, days] = await Promise.all([
+    db.rows('employees', { order: [['name', true]] }),
+    db.rows('work_days', { gte: { day: ds[0] }, lte: { day: ds[6] } }),
+  ]);
+  const workers = emps.filter(e => isDaily(e) && (!e.end_date || e.end_date >= ds[0]) && (!e.start_date || e.start_date <= ds[6]));
+  if (!workers.length) { box.hidden = true; return; }
+  box.hidden = false;
+  const dm = d => d.slice(8) + '/' + d.slice(5, 7);
+  const names = WD[getLang()] || WD.ar;
+  const has = (e, d) => days.some(x => String(x.employee_id) === String(e.id) && x.day === d);
+  box.innerHTML = `
+    <h3>📅 ${t('weekGrid')}</h3>
+    <div class="wk-nav">
+      <button type="button" class="round" id="wkPrev">${arrowPrev()}</button>
+      <b dir="ltr">${dm(ds[0])} – ${dm(ds[6])}</b>
+      <button type="button" class="round" id="wkNext" ${ds[6] >= today ? 'disabled' : ''}>${arrowNext()}</button>
+    </div>
+    <div class="wk-scroll"><table class="wk">
+      <thead><tr><th></th>${ds.map((d, i) => `<th class="${d === today ? 'today' : ''}">${names[i]}<small dir="ltr">${dm(d)}</small></th>`).join('')}</tr></thead>
+      <tbody>${workers.map(e => {
+        if (e.pay_type === 'week') {
+          const on = has(e, ds[0]);
+          return `<tr><td class="nm">${esc(e.name)}<small>${fmtMoney(on ? rateFor(e, ds[0]) : 0)}</small></td>
+            <td colspan="7"><label class="wk-week"><input type="checkbox" data-e="${e.id}" data-d="${ds[0]}" ${on ? 'checked' : ''}>
+            ${t('workedThisWeek')} (${fmtMoney(e.week_rate)})</label></td></tr>`;
+        }
+        const n = ds.filter(d => has(e, d)).length;
+        const sum = days.filter(x => String(x.employee_id) === String(e.id)).reduce((a, x) => a + Number(x.amount), 0);
+        return `<tr><td class="nm">${esc(e.name)}<small>${n} · ${fmtMoney(sum)}</small></td>${ds.map(d =>
+          `<td><input type="checkbox" aria-label="${esc(e.name)} ${d}" data-e="${e.id}" data-d="${d}" ${has(e, d) ? 'checked' : ''} ${d > today ? 'disabled' : ''}></td>`).join('')}</tr>`;
+      }).join('')}</tbody>
+    </table></div>
+    <p class="muted small">✅ ${t('weekHelp')}</p>`;
+  box.querySelector('#wkPrev').onclick = () => { wkStart = addDays(wkStart, -7); drawWeek(box, ym, onDone); };
+  box.querySelector('#wkNext').onclick = () => { wkStart = addDays(wkStart, 7); drawWeek(box, ym, onDone); };
+  box.querySelectorAll('input[data-e]').forEach(c => c.onchange = async () => {
+    const e = workers.find(w => String(w.id) === c.dataset.e);
+    c.disabled = true; wkBusy++;
+    try { await toggleWork(e, c.dataset.d, c.checked); }
+    catch (err) { console.error(err); c.checked = !c.checked; toast(t('saveError'), 'err'); }
+    c.disabled = false; wkBusy--;
+    if (!wkBusy && onDone) onDone();
+  });
+}
+
 // =====================================================================
 //  رواتب الشهر
 // =====================================================================
@@ -71,6 +155,8 @@ export async function renderPayroll(view, ymArg) {
       <div class="line net"><span>${t('remainingToPay')}</span><b>${fmtMoney(totals.remaining)}</b></div>
     </section>
 
+    <section class="card wk-card" id="week" hidden></section>
+
     <section class="emp-list">
       ${list.length ? list.map(x => {
         const pct = x.due ? Math.min(100, Math.round(x.paid / x.due * 100)) : (x.paid ? 100 : 0);
@@ -79,7 +165,7 @@ export async function renderPayroll(view, ymArg) {
           <div class="top">
             <span class="av">${esc(x.emp.name.trim()[0] || '?')}</span>
             <span class="nm"><b>${esc(x.emp.name)}</b><small>${esc(x.emp.role || '')}</small></span>
-            <span class="end"><b>${fmtMoney(x.due)}</b><small>${t('chargesShort')} ${fmtMoney(x.charges)}</small></span>
+            <span class="end"><b>${fmtMoney(x.due)}</b><small>${isDaily(x.emp) ? (x.emp.pay_type === 'week' ? t('payWeek') : t('payDay')) : `${t('chargesShort')} ${fmtMoney(x.charges)}`}</small></span>
           </div>
           <div class="bar"><i class="${done ? 'green' : 'purple'}" style="width:${pct}%"></i></div>
           <div class="bot">
@@ -97,10 +183,12 @@ export async function renderPayroll(view, ymArg) {
     <a class="fab purple" href="#/employee-edit/new">＋ ${t('newEmployee')}</a>
   `;
 
-  $('#prev').onclick = () => go(`#/payroll/${addMonths(ym, -1)}`);
-  $('#next').onclick = () => go(`#/payroll/${addMonths(ym, 1)}`);
+  $('#prev').onclick = () => { wkStart = null; go(`#/payroll/${addMonths(ym, -1)}`); };
+  $('#next').onclick = () => { wkStart = null; go(`#/payroll/${addMonths(ym, 1)}`); };
+  await drawWeek($('#week'), ym, () => { if (view.isConnected) renderPayroll(view, ym); });
   live(tb => {
-    if (['employees', 'payroll_months', 'payroll_payments'].includes(tb) && view.isConnected && !guard.dirty) renderPayroll(view, ym);
+    if (['employees', 'payroll_months', 'payroll_payments', 'work_days'].includes(tb) && view.isConnected && !guard.dirty
+        && !wkBusy) renderPayroll(view, ym);
   });
 }
 
@@ -170,7 +258,9 @@ export async function renderEmployee(view, idArg, ymArg) {
         </div>`).join('')}</div>` : `<p class="muted">${t('noPayments')}</p>`}
     </section>
 
-    <form class="card form" id="mf">
+    ${isDaily(emp) ? `<section class="card" id="wdays"></section>` : ''}
+
+    <form class="card form" id="mf" ${isDaily(emp) ? 'hidden' : ''}>
       <h3>📄 ${t('salaryThisMonth')}</h3>
       <p class="muted small">${t('salaryThisMonthHint')}</p>
       <div class="two">
@@ -224,11 +314,20 @@ export async function renderEmployee(view, idArg, ymArg) {
       renderEmployee(view, emp.id, ym);
     } catch (err) { console.error(err); toast(t('saveError'), 'err'); }
   };
+  if (isDaily(emp)) {
+    const [from, to] = monthRange(ym);
+    const wd = await db.rows('work_days', { eq: { employee_id: emp.id }, gte: { day: from }, lte: { day: to }, order: [['day', true]] });
+    $('#wdays').innerHTML = `<h3>📅 ${t('daysWorked')}: ${wd.length}${emp.pay_type === 'week' ? ' ' + t('weeksShort') : ''}</h3>
+      ${wd.length ? `<div class="pay-list">${wd.map(x => `<div class="pay-row"><span class="ic">✅</span>
+        <span class="mid"><b>${fmtMoney(x.amount)}</b><small>${esc(fmtDayShort(x.day))}</small></span></div>`).join('')}</div>`
+        : `<p class="muted">${t('noDaysYet')}</p>`}
+      <p class="muted small">ℹ️ ${t('autoDueHint')}</p>`;
+  }
   $('#prev').onclick = () => go(`#/employee/${emp.id}/${addMonths(ym, -1)}`);
   $('#next').onclick = () => go(`#/employee/${emp.id}/${addMonths(ym, 1)}`);
 
   live(tb => {
-    if (['payroll_months', 'payroll_payments'].includes(tb) && view.isConnected && !document.activeElement?.matches('input')) renderEmployee(view, emp.id, ym);
+    if (['payroll_months', 'payroll_payments', 'work_days'].includes(tb) && view.isConnected && !document.activeElement?.matches('input')) renderEmployee(view, emp.id, ym);
   });
 }
 
@@ -248,11 +347,28 @@ export async function renderEmployeeEdit(view, idArg) {
     <form class="card form" id="ef">
       <label>👤 ${t('empName')}<input name="name" value="${esc(emp?.name || '')}" maxlength="60" required></label>
       <label>🍳 ${t('empRole')}<input name="role" value="${esc(emp?.role || '')}" maxlength="60" placeholder="${t('empRolePh')}"></label>
-      <div class="two">
-        <label>💶 ${t('netSalary')}<input name="monthly_net" inputmode="decimal" value="${amountStr(emp?.monthly_net)}" dir="ltr" placeholder="0"></label>
-        <label>🏛️ ${t('chargesLabel')}<input name="monthly_charges" inputmode="decimal" value="${amountStr(emp?.monthly_charges)}" dir="ltr" placeholder="0"></label>
+      <b>💼 ${t('payType')}</b>
+      <div class="seg" id="ptype">
+        ${['month', 'day', 'week'].map(v => `<button type="button" data-v="${v}" class="${(emp?.pay_type || 'month') === v ? 'on' : ''}">${t({ month: 'payMonth', day: 'payDay', week: 'payWeek' }[v])}</button>`).join('')}
       </div>
-      <p class="muted small">ℹ️ ${t('chargesHint')}</p>
+      <input type="hidden" name="pay_type" value="${emp?.pay_type || 'month'}">
+      <div data-pt="month">
+        <div class="two">
+          <label>💶 ${t('netSalary')}<input name="monthly_net" inputmode="decimal" value="${amountStr(emp?.monthly_net)}" dir="ltr" placeholder="0"></label>
+          <label>🏛️ ${t('chargesLabel')}<input name="monthly_charges" inputmode="decimal" value="${amountStr(emp?.monthly_charges)}" dir="ltr" placeholder="0"></label>
+        </div>
+        <p class="muted small">ℹ️ ${t('chargesHint')}</p>
+      </div>
+      <div data-pt="day">
+        <div class="two">
+          <label>💶 ${t('dayRate')}<input name="day_rate" inputmode="decimal" value="${amountStr(emp?.day_rate)}" dir="ltr" placeholder="0"></label>
+          <label>🗓️ ${t('weekendRate')}<input name="weekend_rate" inputmode="decimal" value="${amountStr(emp?.weekend_rate)}" dir="ltr" placeholder="—"></label>
+        </div>
+      </div>
+      <div data-pt="week">
+        <label>💶 ${t('weekRate')}<input name="week_rate" inputmode="decimal" value="${amountStr(emp?.week_rate)}" dir="ltr" placeholder="0"></label>
+      </div>
+      <p class="muted small" data-pt="day week">✅ ${t('dailyHint')}</p>
       <div class="two">
         <label>📅 ${t('startDate2')}<input type="date" name="start_date" value="${emp?.start_date || (isNew ? isoDay() : '')}" required></label>
         <label>🚪 ${t('endDate')}<input type="date" name="end_date" value="${emp?.end_date || ''}"></label>
@@ -263,6 +379,13 @@ export async function renderEmployeeEdit(view, idArg) {
     </form>
   `;
   $('#ef').oninput = () => { guard.dirty = true; };
+  const showPt = v => {
+    $('#ef').elements.pay_type.value = v;
+    $('#ptype').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+    view.querySelectorAll('[data-pt]').forEach(el => { el.hidden = !el.dataset.pt.split(' ').includes(v); });
+  };
+  $('#ptype').querySelectorAll('button').forEach(b => b.onclick = () => { showPt(b.dataset.v); guard.dirty = true; });
+  showPt(emp?.pay_type || 'month');
   $('#ef').onsubmit = async e => {
     e.preventDefault();
     const f = new FormData(e.target);
@@ -270,8 +393,12 @@ export async function renderEmployeeEdit(view, idArg) {
       ...(emp ? { id: emp.id } : {}),
       name: f.get('name').trim(),
       role: f.get('role').trim() || null,
-      monthly_net: parseAmount(f.get('monthly_net')),
-      monthly_charges: parseAmount(f.get('monthly_charges')),
+      pay_type: f.get('pay_type'),
+      monthly_net: f.get('pay_type') === 'month' ? parseAmount(f.get('monthly_net')) : 0,
+      monthly_charges: f.get('pay_type') === 'month' ? parseAmount(f.get('monthly_charges')) : 0,
+      day_rate: parseAmount(f.get('day_rate')),
+      weekend_rate: parseAmount(f.get('weekend_rate')),
+      week_rate: parseAmount(f.get('week_rate')),
       start_date: f.get('start_date') || null,
       end_date: f.get('end_date') || null,
       note: f.get('note').trim() || null,
@@ -282,7 +409,8 @@ export async function renderEmployeeEdit(view, idArg) {
       if (emp) {
         const ym = isoDay().slice(0, 7);
         const [cur] = await db.rows('payroll_months', { eq: { month: ym, employee_id: emp.id } });
-        if (cur && Number(cur.net_due) === Number(emp.monthly_net) && Number(cur.charges) === Number(emp.monthly_charges)) {
+        if (row.pay_type !== 'month') await syncWorkMonth(emp.id, ym);
+        else if (cur && Number(cur.net_due) === Number(emp.monthly_net) && Number(cur.charges) === Number(emp.monthly_charges)) {
           await db.save('payroll_months', { id: cur.id, employee_id: emp.id, month: ym, net_due: row.monthly_net, charges: row.monthly_charges });
         }
       }

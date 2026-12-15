@@ -258,15 +258,15 @@ export async function exportBackup() {
   const ALL = ['1900-01-01', '2999-12-31'];
   const [sales, expenses, categories, settings, ...rest] = await Promise.all([
     db.listSales(...ALL), db.listExpenses(...ALL), db.listCategories(), db.getSettings(),
-    ...['employees', 'payroll_months', 'payroll_payments', 'partner_withdrawals', 'cash_movements'].map(tb => db.rows(tb)),
+    ...['employees', 'payroll_months', 'payroll_payments', 'partner_withdrawals', 'cash_movements', 'work_days'].map(tb => db.rows(tb)),
   ]);
-  const [employees, payroll_months, payroll_payments, partner_withdrawals, cash_movements] = rest;
+  const [employees, payroll_months, payroll_payments, partner_withdrawals, cash_movements, work_days] = rest;
   delete settings.gemini_key; // المفتاح لا يُوضع في ملف النسخة الاحتياطية
   const data = {
     app: 'mataam', version: 5, exported_at: new Date().toISOString(), exported_by: db.me()?.name,
     partners: db.partners(),
     settings, expense_categories: categories, daily_sales: sales, expenses,
-    employees, payroll_months, payroll_payments, partner_withdrawals, cash_movements,
+    employees, payroll_months, payroll_payments, partner_withdrawals, cash_movements, work_days,
   };
   const blob = new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' });
   return shareOrDownload(blob, `sauvegarde_${isoDay()}.json`, 'Sauvegarde');
