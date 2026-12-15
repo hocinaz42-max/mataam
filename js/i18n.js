@@ -1,6 +1,6 @@
 const dict = {
   ar: {
-    appName: 'محاسبة المطعم',
+    appName: 'Manhattan Pizza',
     demoBanner: 'وضع تجريبي: البيانات محفوظة على هذا الجهاز فقط',
     loginTitle: 'تسجيل الدخول',
     email: 'البريد الإلكتروني',
@@ -260,7 +260,7 @@ const dict = {
     euro: '€',
   },
   fr: {
-    appName: 'Compta Resto',
+    appName: 'Manhattan Pizza',
     demoBanner: 'Mode démo : données enregistrées sur cet appareil uniquement',
     loginTitle: 'Connexion',
     email: 'E-mail',
