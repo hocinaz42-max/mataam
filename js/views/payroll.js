@@ -377,7 +377,18 @@ export async function renderEmployeeEdit(view, idArg) {
       <label>📝 ${t('note')}<input name="note" value="${esc(emp?.note || '')}" maxlength="200"></label>
       <button class="btn big primary" type="submit">💾 ${t('save')}</button>
     </form>
+    ${emp ? `<button class="btn danger wide" id="delEmp" type="button">🗑️ ${t('deleteEmployee')}</button>` : ''}
   `;
+  const delEmp = $('#delEmp');
+  if (delEmp) delEmp.onclick = async () => {
+    if (!confirm(t('deleteEmployeeConfirm').replace('{n}', emp.name))) return;
+    try {
+      await db.remove('employees', emp.id);   // تُحذف معه رواتبه ودفعاته وأيامه
+      guard.dirty = false;
+      toast(t('deleted'));
+      go('#/payroll');
+    } catch (err) { console.error(err); toast(t('saveError'), 'err'); }
+  };
   $('#ef').oninput = () => { guard.dirty = true; };
   const showPt = v => {
     $('#ef').elements.pay_type.value = v;
