@@ -165,8 +165,10 @@ export async function renderExpenseForm(view, idArg) {
       <h3>📷 ${t('invoicePhoto')}</h3>
       <div id="photoBox" class="photo-box"></div>
       <input type="file" id="photoIn" accept="image/*" capture="environment" hidden>
+      <input type="file" id="photoGal" accept="image/*" hidden>
       <div class="row">
         <button class="btn" id="photoBtn"></button>
+        <button class="btn" id="galBtn" type="button">🖼️ ${t('fromGallery')}</button>
         <button class="btn danger" id="photoDel" hidden>${t('removePhoto')}</button>
       </div>
     </section>
@@ -280,7 +282,8 @@ export async function renderExpenseForm(view, idArg) {
     $('#photoDel').hidden = !url;
   }
   $('#photoBtn').onclick = () => $('#photoIn').click();
-  $('#photoIn').onchange = async e => {
+  $('#galBtn').onclick = () => $('#photoGal').click();
+  $('#photoIn').onchange = $('#photoGal').onchange = async e => {
     const f = e.target.files[0]; if (!f) return;
     pendingPhoto = await compressImage(f); removePhoto = false; e.target.value = '';
     drawPhoto(); setDirty();

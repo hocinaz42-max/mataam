@@ -70,8 +70,10 @@ export async function renderSales(view, dayArg) {
       <h3>📷 ${t('photo')}</h3>
       <div id="photoBox" class="photo-box"></div>
       <input type="file" id="photoIn" accept="image/*" capture="environment" hidden>
+      <input type="file" id="photoGal" accept="image/*" hidden>
       <div class="row">
         <button class="btn" id="photoBtn"></button>
+        <button class="btn" id="galBtn" type="button">🖼️ ${t('fromGallery')}</button>
         <button class="btn danger" id="photoDel" hidden>${t('removePhoto')}</button>
       </div>
     </section>
@@ -141,7 +143,8 @@ export async function renderSales(view, dayArg) {
   };
   $('#note').oninput = e => { state.note = e.target.value; setDirty(); };
   $('#photoBtn').onclick = () => $('#photoIn').click();
-  $('#photoIn').onchange = async e => {
+  $('#galBtn').onclick = () => $('#photoGal').click();
+  $('#photoIn').onchange = $('#photoGal').onchange = async e => {
     const f = e.target.files[0];
     if (!f) return;
     pendingPhoto = await compressImage(f);
