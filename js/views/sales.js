@@ -200,7 +200,7 @@ export async function renderSales(view, dayArg) {
       $('#amounts').scrollIntoView({ behavior: 'smooth', block: 'start' });
     } catch (err) {
       console.error(err);
-      const map = { badkey: 'ocrBadKey', quota: 'ocrQuota', network: 'ocrNet' };
+      const map = { badkey: 'ocrBadKey', quota: 'ocrQuota', network: 'ocrNet', busy: 'ocrBusy' };
       toast(t(map[err.code] || 'ocrFail'), 'err');
       const warn = $('#ocrWarn');   // تفاصيل الخطأ (تساعد على الإصلاح)
       warn.textContent = `⚠️ ${t(map[err.code] || 'ocrFail')} · ${err.code || err.name || ''} ${String(err.message || '').slice(0, 160)}`;

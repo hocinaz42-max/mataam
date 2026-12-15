@@ -1,7 +1,8 @@
 // قراءة ورقة المبيعات المكتوبة باليد بالذكاء الاصطناعي (Google Gemini، مفتاح مجاني).
 // المفتاح محفوظ في إعدادات Supabase، ولا يراه إلا الشريكان (محمي بكلمة السر).
 
-const MODELS = ['gemini-flash-latest', 'gemini-2.5-flash'];
+// الأول أدق، والثاني أسرع ويُستعمل إذا كان الأول مشغولاً (ضغط على خوادم Google) أو بطيئاً
+const MODELS = [{ id: 'gemini-flash-latest', ms: 20000 }, { id: 'gemini-flash-lite-latest', ms: 30000 }];
 
 const PROMPT = `This photo shows a daily sales sheet from a fast-food restaurant in France (often handwritten, sometimes a printed Z ticket).
 Each line is a payment channel and an amount in euros. Abbreviations (spelling varies):
@@ -37,22 +38,31 @@ export async function readSheet(blob, apiKey) {
     generationConfig: { responseMimeType: 'application/json', temperature: 0 },
   });
   let lastErr;
-  for (const model of MODELS) {
+  for (const { id: model, ms } of MODELS) {
     let res;
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), ms);
     try {
       res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey.trim() },
-        body,
+        body, signal: ctl.signal,
       });
-    } catch (e) { throw new OcrError('network'); }
-    if (res.status === 404) { lastErr = new OcrError('model'); continue; }   // جرّب النموذج التالي
+    } catch (e) {
+      clearTimeout(timer);
+      if (e.name === 'AbortError') { lastErr = new OcrError('busy', 'timeout ' + model); continue; }
+      throw new OcrError('network');
+    }
     const j = await res.json().catch(() => ({}));
+    clearTimeout(timer);
     if (!res.ok) {
       const m = (j.error && j.error.message) || '';
-      if (res.status === 400 && /API key/i.test(m)) throw new OcrError('badkey', m);
-      if (res.status === 403) throw new OcrError('badkey', m);
-      if (res.status === 429) throw new OcrError('quota', m);
+      if ((res.status === 400 && /API key/i.test(m)) || res.status === 403) throw new OcrError('badkey', m);
+      // نموذج مشغول أو غير متاح أو انتهت حصته: جرّب النموذج التالي
+      if ([404, 429, 500, 502, 503, 504].includes(res.status)) {
+        lastErr = new OcrError(res.status === 429 ? 'quota' : 'busy', m);
+        continue;
+      }
       throw new OcrError('fail', m);
     }
     const text = j.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
