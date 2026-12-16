@@ -160,14 +160,19 @@ async function drawWeek(box, ym, onDone) {
   });
 }
 
-// تحويلات بنكية مستحقة عن الشهر الماضي (تُدفع في بداية الشهر الجديد)
+// تحويلات بنكية لم تُسجَّل بعد: الشهر الحالي (يُدفع في أول الشهر) + الشهر الماضي إذا بقي منه شيء
 async function bankReminders(thisMonth) {
-  const prev = addMonths(thisMonth, -1);
-  const [emps, pays] = await Promise.all([db.rows('employees'), db.rows('payroll_payments', { eq: { month: prev } })]);
-  return emps.filter(e => Number(e.bank_amount) > 0 && activeIn(e, prev)).map(e => {
-    const paid = r2(pays.filter(p => p.employee_id === e.id && p.payment === 'bank').reduce((a, p) => a + Number(p.amount), 0));
-    return { emp: e, ym: prev, left: r2(Number(e.bank_amount) - paid) };
-  }).filter(r => r.left > 0.009);
+  const out = [];
+  const emps = (await db.rows('employees')).filter(e => Number(e.bank_amount) > 0);
+  for (const m of [addMonths(thisMonth, -1), thisMonth]) {
+    const pays = await db.rows('payroll_payments', { eq: { month: m } });
+    for (const e of emps.filter(e => activeIn(e, m))) {
+      const paid = r2(pays.filter(p => p.employee_id === e.id && p.payment === 'bank').reduce((a, p) => a + Number(p.amount), 0));
+      const left = r2(Number(e.bank_amount) - paid);
+      if (left > 0.009) out.push({ emp: e, ym: m, left });
+    }
+  }
+  return out;
 }
 
 // =====================================================================
@@ -196,7 +201,7 @@ export async function renderPayroll(view, ymArg) {
 
     ${reminders.length ? `<section class="card status todo">
       <h3>🏦 ${t('remindBank')}</h3>
-      ${reminders.map(r => `<a class="line" href="#/employee/${r.emp.id}/${r.ym}"><span>${esc(r.emp.name)}</span><b>${fmtMoney(r.left)} ›</b></a>`).join('')}
+      ${reminders.map(r => `<a class="line" href="#/employee/${r.emp.id}/${r.ym}"><span>${esc(r.emp.name)} · ${esc(fmtMonth(r.ym))}</span><b>${fmtMoney(r.left)} ›</b></a>`).join('')}
     </section>` : ''}
 
     <section class="card wk-card" id="week" hidden></section>
