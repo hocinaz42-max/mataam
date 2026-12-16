@@ -83,7 +83,7 @@ export async function renderBank(view) {
     </section>
 
     <section class="card">
-      <h3>📜 ${t('cashHistory')}</h3>
+      <h3>📜 ${t('bankHistory')}</h3>
       <div class="pay-list">
         ${recent.map(e => `
           <div class="pay-row">
