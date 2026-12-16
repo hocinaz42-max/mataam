@@ -37,6 +37,7 @@ export async function renderPartners(view, periodArg) {
       <div class="line"><span>➖ ${t('expensesHt')}</span><span>${fmtMoney(d.expHt)}</span></div>
       <div class="line"><span>➖ ${t('payrollWithCharges')}</span><span>${fmtMoney(d.payroll.total)}</span></div>
       <div class="line"><span>➖ ${t('commissionsHt')}</span><span>${fmtMoney(d.commissions)}</span></div>
+      <p class="small" style="opacity:.9">⚠️ ${t('profitWarn')}</p>
     </section>
 
     <section class="partner-cards">
