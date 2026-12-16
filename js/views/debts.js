@@ -5,9 +5,10 @@ import { $, esc, toast, go } from '../ui.js';
 const r2 = n => Math.round(n * 100) / 100;
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
 
-// الديون تُحفظ في الإعدادات (لا تحتاج جدولاً جديداً)
-async function load() { return (await db.getSettings()).debts || []; }
-const save = debts => db.saveSettings({ debts });
+// الديون خاصة: تُحفظ في هذا الهاتف فقط (لا تُرسل إلى قاعدة البيانات ولا يراها الشريك)
+const KEY = 'mataam_private_debts';
+async function load() { try { return JSON.parse(localStorage.getItem(KEY) || '[]'); } catch { return []; } }
+const save = async debts => localStorage.setItem(KEY, JSON.stringify(debts));
 
 // عدد الأشهر المنقضية من بداية الخطة (للمقارنة بين المفروض والمدفوع)
 function monthsElapsed(start, today) {
