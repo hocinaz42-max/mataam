@@ -11,7 +11,6 @@ const RATE_LABEL = r => fmtPct(r);
 const mondayOf = d => addDays(d, -((new Date(d + 'T12:00:00').getDay() + 6) % 7));
 
 let supFilter = '';
-let freqFilter = 'all';   // all | w | m
 const DEFAULT_WEEKLY = ['food', 'drinks', 'cleaning', 'packaging'];
 export const freqOf = (map, key) => (map && map[key]) || (DEFAULT_WEEKLY.includes(key) ? 'w' : 'm');
 export async function renderExpenses(view, arg) {
@@ -27,7 +26,7 @@ export async function renderExpenses(view, arg) {
   const canNext = isMonth ? ym < thisMonth : to < today;
   const [allRows, cats, setg] = await Promise.all([db.listExpenses(from, to), db.listCategories(), db.getSettings()]);
   const fmap = setg.exp_freq || {};
-  const rows = freqFilter === 'all' ? allRows : allRows.filter(r => freqOf(fmap, r.category) === freqFilter);
+  const rows = allRows.filter(r => freqOf(fmap, r.category) === (isMonth ? 'm' : 'w'));
   const catBy = Object.fromEntries(cats.map(c => [c.key, c]));
 
   const sum = { ttc: 0, ht: 0, tva: 0 };
@@ -53,14 +52,8 @@ export async function renderExpenses(view, arg) {
       <button class="round" id="next" ${canNext ? '' : 'disabled'}>${document.dir === 'rtl' ? '←' : '→'}</button>
     </header>
     <div class="seg period" id="pv">
-      <button data-v="w" class="${isMonth ? '' : 'on'}">${t('viewWeek')}</button>
-      <button data-v="m" class="${isMonth ? 'on' : ''}">${t('viewMonth')}</button>
-    </div>
-
-    <div class="seg period" id="fq">
-      <button data-f="all" class="${freqFilter === 'all' ? 'on' : ''}">${t('freqAll')}</button>
-      <button data-f="w" class="${freqFilter === 'w' ? 'on' : ''}">🔁 ${t('freqWeekly')}</button>
-      <button data-f="m" class="${freqFilter === 'm' ? 'on' : ''}">📅 ${t('freqMonthly')}</button>
+      <button data-v="w" class="${isMonth ? '' : 'on'}">🔁 ${t('freqWeekly')}</button>
+      <button data-v="m" class="${isMonth ? 'on' : ''}">📅 ${t('freqMonthly')}</button>
     </div>
 
     <section class="card totals red">
@@ -123,7 +116,6 @@ export async function renderExpenses(view, arg) {
   const sa = $('#supAll'); if (sa) sa.onclick = () => { supFilter = ''; renderExpenses(view, arg); };
   $('#prev').onclick = () => go(isMonth ? `#/expenses/${addMonths(ym, -1)}` : `#/expenses/w${addDays(wk, -7)}`);
   $('#next').onclick = () => go(isMonth ? `#/expenses/${addMonths(ym, 1)}` : `#/expenses/w${addDays(wk, 7)}`);
-  $('#fq').querySelectorAll('button').forEach(b => b.onclick = () => { freqFilter = b.dataset.f; renderExpenses(view, arg); });
   $('#pv').querySelectorAll('button').forEach(b => b.onclick = () =>
     go(b.dataset.v === 'm' ? `#/expenses/${(isMonth ? ym : from.slice(0, 7))}` : `#/expenses/w${isMonth ? mondayOf(ym === thisMonth ? today : to) : wk}`));
   live(tb => {
@@ -174,11 +166,12 @@ export async function renderExpenseForm(view, idArg) {
   let payTouched = !isNew;
   const CASH_CATS = ['cleaning'];   // أصناف تُدفع عادةً نقداً
   let pendingPhoto = null, removePhoto = false;
+  function backArg() { return (st.category && freqOf(fmap, st.category) === 'm') ? st.day.slice(0, 7) : 'w' + st.day; }
   const visibleCats = cats.filter(c => !c.archived || c.key === st.category);
 
   view.innerHTML = `
     <header class="form-head">
-      <a class="round" href="#/expenses/w${st.day}">${document.dir === 'rtl' ? '→' : '←'}</a>
+      <a class="round" href="#/expenses/${backArg()}">${document.dir === 'rtl' ? '→' : '←'}</a>
       <h2>${isNew ? '🧾 ' + t('newExpense') : '✏️ ' + t('editExpense')}</h2>
       ${existing ? `<button type="button" class="round del-top" id="delTop" aria-label="${t('deleteExpense')}">🗑️</button>` : ''}
     </header>
@@ -381,7 +374,7 @@ export async function renderExpenseForm(view, idArg) {
       await db.saveExpense(row);
       setDirty(false);
       toast(t('saved'));
-      go(`#/expenses/w${st.day}`);
+      go(`#/expenses/${backArg()}`);
     } catch (e) {
       console.error(e);
       toast(t('saveError'), 'err');
@@ -393,7 +386,7 @@ export async function renderExpenseForm(view, idArg) {
   if (delTop) delTop.onclick = () => del.click();
   if (del) del.onclick = async () => {
     if (!confirm(t('deleteConfirm'))) return;
-    try { await db.deleteExpense(st.id); setDirty(false); toast(t('deleted')); go(`#/expenses/w${st.day}`); }
+    try { await db.deleteExpense(st.id); setDirty(false); toast(t('deleted')); go(`#/expenses/${backArg()}`); }
     catch (e) { console.error(e); toast(t('saveError'), 'err'); }
   };
 
