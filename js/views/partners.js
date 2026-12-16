@@ -1,6 +1,6 @@
 import { t, fmtMoney, fmtDayShort, fmtDateTime } from '../i18n.js';
 import { db, parseAmount, isoDay } from '../db.js';
-import { computeProfit, periodRange } from '../finance.js';
+import { computeProfit, computeHoldings, periodRange } from '../finance.js';
 import { $, esc, toast, guard, go, live } from '../ui.js';
 
 const PERIODS = ['month', 'year', 'all'];
@@ -8,7 +8,7 @@ const PERIODS = ['month', 'year', 'all'];
 export async function renderPartners(view, periodArg) {
   const period = PERIODS.includes(periodArg) ? periodArg : 'year';
   const [from, to] = await periodRange(period);
-  const d = await computeProfit(from, to);
+  const [d, h] = await Promise.all([computeProfit(from, to), computeHoldings()]);
   const me = db.me();
   const today = isoDay();
   const w = { partner_id: me.id, amount: 0, payment: 'cash', day: today };
@@ -16,6 +16,16 @@ export async function renderPartners(view, periodArg) {
 
   view.innerHTML = `
     <h2 class="page-title">🤝 ${t('partnersTile')}</h2>
+
+    ${h ? `<section class="card totals green">
+      <div class="big-total"><span>💰 ${t('holdTitle')}</span><b>${fmtMoney(h.total)}</b></div>
+      ${h.bank ? `<div class="line"><span>🏦 ${t('holdBank')}</span><span>${fmtMoney(h.bank.balance)}</span></div>` : ''}
+      ${h.cash ? `<div class="line"><span>💶 ${t('holdCash')}</span><span>${fmtMoney(h.cash.balance)}</span></div>` : ''}
+      ${h.byPartner.map(p => `<div class="line"><span><b>${esc(p.name)}</b>${p.id === me.id ? ` (${t('you')})` : ''}</span><b>${fmtMoney(p.total)}</b></div>
+        <div class="line"><small>${p.bank != null ? `🏦 ${fmtMoney(p.bank)}` : ''}${p.bank != null && p.cash != null ? ' · ' : ''}${p.cash != null ? `💶 ${fmtMoney(p.cash)}` : ''}</small><span></span></div>`).join('')}
+      <p class="small" style="opacity:.85">${t('holdHint')}</p>
+    </section>` : ''}
+
     <div class="seg period">
       ${PERIODS.map(p => `<button data-p="${p}" class="${p === period ? 'on' : ''}">${t('period_' + p)}</button>`).join('')}
     </div>
@@ -35,7 +45,7 @@ export async function renderPartners(view, periodArg) {
           <div class="pname"><span class="av">${esc(p.name.trim()[0] || '?')}</span><b>${esc(p.name)}</b>${p.id === me.id ? `<small>(${t('you')})</small>` : ''}</div>
           <div class="kv"><span>${t('shareOf', { pct: '50 %' })}</span><b>${fmtMoney(p.share)}</b></div>
           <div class="kv"><span>${t('withdrawn')}</span><b>${fmtMoney(p.withdrawn)}</b></div>
-          <div class="kv big ${p.remaining < 0 ? 'neg' : 'pos'}"><span>${p.remaining < 0 ? t('overWithdrawn') : t('stillHis')}</span><b>${fmtMoney(Math.abs(p.remaining))}</b></div>
+          ${good ? `<div class="kv big ${p.remaining < 0 ? 'neg' : 'pos'}"><span>${p.remaining < 0 ? t('overWithdrawn') : t('stillHis')}</span><b>${fmtMoney(Math.abs(p.remaining))}</b></div>` : ''}
         </div>`).join('')}
       ${d.byPartner.length < 2 ? `<div class="card muted">${t('secondPartnerMissing')}</div>` : ''}
     </section>

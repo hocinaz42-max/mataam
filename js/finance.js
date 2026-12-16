@@ -165,3 +165,29 @@ export async function computeBank() {
   const balance = r2(Number(opening.amount) + ev.reduce((a, e) => a + e.amount, 0));
   return { opening, balance, events: ev, parts: Object.fromEntries(['sales_cb', 'sales_uber', 'deposit', 'in', 'expense', 'salary', 'withdrawal', 'out', 'adjust'].map(k => [k, sum(k)])) };
 }
+
+
+// ما تملكه الشراكة فعلاً الآن: الصندوق والبنك منفصلين، ونصيب كل شريك من كل منهما
+// (السحوبات بعد تاريخ البداية تُضاف ثم تُخصم من صاحبها حتى لا يُظلَم أحد)
+export async function computeHoldings() {
+  const [cash, bank, wd] = await Promise.all([computeCash(), computeBank(), db.rows('partner_withdrawals', {})]);
+  const partners = db.partners();
+  const chan = (res, key) => {
+    if (!res) return null;
+    const od = res.opening?.day || '0000-00-00';
+    const list = wd.filter(w => (w.payment === 'cash' ? 'cash' : 'bank') === key && w.day >= od);
+    const totalW = list.reduce((a, w) => a + Number(w.amount), 0);
+    return { balance: res.balance, shares: Object.fromEntries(partners.map(p => {
+      const mine = list.filter(w => w.partner_id === p.id).reduce((a, w) => a + Number(w.amount), 0);
+      return [p.id, r2((res.balance + totalW) * SHARE - mine)];
+    })) };
+  };
+  const c = chan(cash, 'cash'), b = chan(bank, 'bank');
+  if (!c && !b) return null;
+  return {
+    cash: c, bank: b,
+    total: r2((c?.balance || 0) + (b?.balance || 0)),
+    byPartner: partners.map(p => ({ ...p, cash: c?.shares[p.id] ?? null, bank: b?.shares[p.id] ?? null,
+      total: r2((c?.shares[p.id] || 0) + (b?.shares[p.id] || 0)) })),
+  };
+}
