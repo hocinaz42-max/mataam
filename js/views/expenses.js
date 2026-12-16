@@ -10,6 +10,7 @@ const RATE_LABEL = r => fmtPct(r);
 // =====================================================================
 const mondayOf = d => addDays(d, -((new Date(d + 'T12:00:00').getDay() + 6) % 7));
 
+let supFilter = '';
 export async function renderExpenses(view, arg) {
   const today = isoDay();
   const thisMonth = today.slice(0, 7);
@@ -34,6 +35,11 @@ export async function renderExpenses(view, arg) {
     if (!r.photo_path) noPhoto++;
   }
   const catRows = Object.entries(perCat).sort((a, b) => b[1] - a[1]);
+  const perSup = {};
+  for (const r of rows) { const n = (r.supplier || '').trim(); if (n) { const k = n.toLowerCase(); (perSup[k] ||= { name: n, v: 0, n: 0 }); perSup[k].v += computeExpense(r).ttc; perSup[k].n++; } }
+  const supRows = Object.values(perSup).sort((a, b) => b.v - a.v);
+  if (supFilter && !perSup[supFilter]) supFilter = '';
+  const shown = supFilter ? rows.filter(r => (r.supplier || '').trim().toLowerCase() === supFilter) : rows;
 
   view.innerHTML = `
     <header class="day-nav">
@@ -66,8 +72,16 @@ export async function renderExpenses(view, arg) {
       }).join('')}
     </section>` : ''}
 
+    ${supRows.length ? `<section class="card">
+      <h3>🏪 ${t('bySupplier')}</h3>
+      <div class="sup-chips">
+        ${supRows.map(x => `<button type="button" class="chip ${supFilter === x.name.toLowerCase() ? 'on' : ''}" data-sup="${esc(x.name.toLowerCase())}">${esc(x.name)} · ${fmtMoney(x.v)}${x.n > 1 ? ` <small>×${x.n}</small>` : ''}</button>`).join('')}
+      </div>
+      ${supFilter ? `<p class="muted small">${t('supFiltered')} <button type="button" class="chip" id="supAll">✖ ${t('showAll')}</button></p>` : ''}
+    </section>` : ''}
+
     <section class="day-list">
-      ${rows.length ? rows.map(r => {
+      ${shown.length ? shown.map(r => {
         const c = computeExpense(r);
         const cat = catBy[r.category];
         return `<a class="exp-row" href="#/expense/${r.id}">
@@ -87,6 +101,8 @@ export async function renderExpenses(view, arg) {
     <a class="fab" href="#/expense/new">＋ ${t('newExpense')}</a>
   `;
 
+  view.querySelectorAll('[data-sup]').forEach(b => b.onclick = () => { supFilter = supFilter === b.dataset.sup ? '' : b.dataset.sup; renderExpenses(view, arg); });
+  const sa = $('#supAll'); if (sa) sa.onclick = () => { supFilter = ''; renderExpenses(view, arg); };
   $('#prev').onclick = () => go(isMonth ? `#/expenses/${addMonths(ym, -1)}` : `#/expenses/w${addDays(wk, -7)}`);
   $('#next').onclick = () => go(isMonth ? `#/expenses/${addMonths(ym, 1)}` : `#/expenses/w${addDays(wk, 7)}`);
   $('#pv').querySelectorAll('button').forEach(b => b.onclick = () =>

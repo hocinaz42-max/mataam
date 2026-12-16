@@ -450,3 +450,7 @@ a.card.alert { display: flex; flex-direction: column; }
 .wk td.nm small { display: block; font-weight: 400; color: var(--violet, #7c3aed); white-space: nowrap; }
 .wk input[type=checkbox] { width: 26px; height: 26px; accent-color: var(--violet, #7c3aed); margin: 0; }
 .wk-week { display: flex; align-items: center; gap: 8px; min-height: 44px; justify-content: flex-start; }
+
+.sup-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.sup-chips .chip { min-height: 40px; padding: 6px 12px; }
+.sup-chips .chip.on { background: var(--ink); color: #fff; }
