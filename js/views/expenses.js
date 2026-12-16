@@ -11,6 +11,39 @@ const RATE_LABEL = r => fmtPct(r);
 const mondayOf = d => addDays(d, -((new Date(d + 'T12:00:00').getDay() + 6) % 7));
 
 let supFilter = '';
+
+// ---------- مصاريف متكررة أسبوعياً (تُنشأ تلقائياً عند فتح الصفحة) ----------
+let recRun = null;
+export function runRecurring() {
+  return recRun ||= (async () => {
+    try {
+      const rules = (await db.getSettings()).recurring || [];
+      const today = isoDay();
+      for (const r of rules) {
+        const days = [];
+        for (let d = addDays(r.start, 7); d <= today && days.length < 260; d = addDays(d, 7)) days.push(d);
+        if (!days.length) continue;
+        const pre = `auto:${r.id}:`;
+        const have = new Set((await db.listExpenses(r.start, today)).map(x => x.invoice_no).filter(n => n && n.startsWith(pre)));
+        for (const d of days) {
+          const mark = pre + d;
+          if (have.has(mark) || (r.skip || []).includes(d)) continue;
+          await db.saveExpense({ day: d, category: r.category, supplier: r.supplier || null, invoice_no: mark,
+            ...Object.fromEntries(EXP_RATES.map(x => [x.k, Number(r[x.k]) || 0])),
+            payment: r.payment, note: r.note || null, photo_path: null });
+        }
+      }
+    } catch (e) { console.error('recurring', e); }
+    finally { setTimeout(() => { recRun = null; }, 30000); }
+  })();
+}
+// عند حذف مصروف تلقائي نتذكر تاريخه حتى لا يُنشأ ثانية
+async function skipAuto(invoiceNo) {
+  const m = /^auto:([^:]+):(\d{4}-\d{2}-\d{2})$/.exec(invoiceNo || '');
+  if (!m) return;
+  const rules = ((await db.getSettings()).recurring || []).map(r => r.id === m[1] ? { ...r, skip: [...(r.skip || []), m[2]] } : r);
+  await db.saveSettings({ recurring: rules });
+}
 const DEFAULT_WEEKLY = ['food', 'drinks', 'cleaning', 'packaging'];
 export const freqOf = (map, key) => (map && map[key]) || (DEFAULT_WEEKLY.includes(key) ? 'w' : 'm');
 export async function renderExpenses(view, arg) {
@@ -24,8 +57,10 @@ export async function renderExpenses(view, arg) {
   const dm = d => d.slice(8) + '/' + d.slice(5, 7);
   const title = isMonth ? fmtMonth(ym) : `${dm(from)} – ${dm(to)}`;
   const canNext = isMonth ? ym < thisMonth : to < today;
+  await runRecurring();
   const [allRows, cats, setg] = await Promise.all([db.listExpenses(from, to), db.listCategories(), db.getSettings()]);
   const fmap = setg.exp_freq || {};
+  const recRules = setg.recurring || [];
   const rows = allRows.filter(r => freqOf(fmap, r.category) === (isMonth ? 'm' : 'w'));
   const catBy = Object.fromEntries(cats.map(c => [c.key, c]));
 
@@ -92,7 +127,7 @@ export async function renderExpenses(view, arg) {
           <span class="ic">${cat?.icon || '📌'}</span>
           <span class="mid">
             <b>${esc(r.supplier || catName(cat))}</b>
-            <small>${esc(fmtDayShort(r.day))} · ${esc(catName(cat))}${r.payment === 'cash' ? ' · 💶' : ''} · ${freqOf(fmap, r.category) === 'w' ? '🔁' : '📅'}</small>
+            <small>${esc(fmtDayShort(r.day))} · ${esc(catName(cat))}${r.payment === 'cash' ? ' · 💶' : ''} · ${freqOf(fmap, r.category) === 'w' ? '🔁' : '📅'}${(r.invoice_no || '').startsWith('auto:') ? ' · 🤖' : ''}</small>
           </span>
           <span class="end">
             <b>${fmtMoney(c.ttc)}</b>
@@ -102,6 +137,13 @@ export async function renderExpenses(view, arg) {
       }).join('') : `<div class="card center muted">${t('noExpenses')}</div>`}
     </section>
 
+    ${recRules.length ? `<section class="card">
+      <h3>🔁 ${t('recurringTitle')}</h3>
+      ${recRules.map(r => `<div class="line"><span>${esc(r.supplier || catName(catBy[r.category]))} · ${fmtMoney(computeExpense(r).ttc)} · ${r.payment === 'cash' ? '💶' : '🏦'}</span>
+        <button type="button" class="chip" data-recdel="${esc(r.id)}">✖ ${t('stop')}</button></div>`).join('')}
+      <p class="muted small">${t('recurringHint')}</p>
+    </section>` : ''}
+
     <a class="fab" href="#/expense/new">＋ ${t('newExpense')}</a>
   `;
 
@@ -110,8 +152,13 @@ export async function renderExpenses(view, arg) {
     const r = rows.find(x => String(x.id) === b.dataset.del);
     const label = `${r?.supplier || catName(catBy[r?.category])} — ${fmtMoney(computeExpense(r).ttc)}`;
     if (!confirm(`${t('deleteConfirm')}\n\n${label}`)) return;
-    try { await db.deleteExpense(r.id); toast(t('deleted')); renderExpenses(view, arg); }
+    try { await db.deleteExpense(r.id); await skipAuto(r.invoice_no); toast(t('deleted')); renderExpenses(view, arg); }
     catch (e) { console.error(e); toast(t('saveError'), 'err'); }
+  });
+  view.querySelectorAll('[data-recdel]').forEach(b => b.onclick = async () => {
+    if (!confirm(t('recurringStopConfirm'))) return;
+    await db.saveSettings({ recurring: recRules.filter(r => r.id !== b.dataset.recdel) });
+    renderExpenses(view, arg);
   });
   const sa = $('#supAll'); if (sa) sa.onclick = () => { supFilter = ''; renderExpenses(view, arg); };
   $('#prev').onclick = () => go(isMonth ? `#/expenses/${addMonths(ym, -1)}` : `#/expenses/w${addDays(wk, -7)}`);
@@ -214,6 +261,11 @@ export async function renderExpenseForm(view, idArg) {
         <button type="button" data-pay="cash" class="${st.payment === 'cash' ? 'on' : ''}">💶 ${t('payCash')}</button>
       </div>
     </section>
+
+    ${(existing?.invoice_no || '').startsWith('auto:') ? '' : `<section class="card">
+      <label class="chk-line"><input type="checkbox" id="rec"> 🔁 ${t('recurringCheck')}</label>
+      <p class="muted small">${t('recurringCheckHint')}</p>
+    </section>`}
 
     <section class="card">
       <h3>📷 ${t('invoicePhoto')}</h3>
@@ -372,6 +424,13 @@ export async function renderExpenseForm(view, idArg) {
         payment: st.payment, note: st.note.trim() || null, photo_path,
       };
       await db.saveExpense(row);
+      const recBox = $('#rec');
+      if (recBox && recBox.checked) {
+        const rules = (await db.getSettings()).recurring || [];
+        rules.push({ id: Date.now().toString(36), supplier: row.supplier, category: row.category, payment: row.payment, note: row.note,
+          start: row.day, ...Object.fromEntries(EXP_RATES.map(x => [x.k, st[x.k]])) });
+        await db.saveSettings({ recurring: rules });
+      }
       setDirty(false);
       toast(t('saved'));
       go(`#/expenses/${backArg()}`);
@@ -386,7 +445,7 @@ export async function renderExpenseForm(view, idArg) {
   if (delTop) delTop.onclick = () => del.click();
   if (del) del.onclick = async () => {
     if (!confirm(t('deleteConfirm'))) return;
-    try { await db.deleteExpense(st.id); setDirty(false); toast(t('deleted')); go(`#/expenses/${backArg()}`); }
+    try { await db.deleteExpense(st.id); await skipAuto(st.invoice_no); setDirty(false); toast(t('deleted')); go(`#/expenses/${backArg()}`); }
     catch (e) { console.error(e); toast(t('saveError'), 'err'); }
   };
 
