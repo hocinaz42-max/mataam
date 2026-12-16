@@ -1,5 +1,5 @@
 import { t, fmtMoney, fmtPct, fmtMonth, fmtDayShort, fmtDateTime, fmtDays, catName } from '../i18n.js';
-import { db, EXP_RATES, rateKey, computeExpense, parseAmount, isoDay, addMonths, monthRange, compressImage } from '../db.js';
+import { db, EXP_RATES, rateKey, computeExpense, parseAmount, isoDay, addDays, addMonths, monthRange, compressImage } from '../db.js';
 import { $, esc, toast, guard, go, live } from '../ui.js';
 
 const amountStr = n => { n = Number(n); return n ? (Number.isInteger(n) ? String(n) : n.toFixed(2).replace('.', ',')) : ''; };
@@ -8,10 +8,19 @@ const RATE_LABEL = r => fmtPct(r);
 // =====================================================================
 //  قائمة مصاريف الشهر
 // =====================================================================
-export async function renderExpenses(view, ymArg) {
-  const thisMonth = isoDay().slice(0, 7);
-  const ym = /^\d{4}-\d{2}$/.test(ymArg || '') ? ymArg : thisMonth;
-  const [from, to] = monthRange(ym);
+const mondayOf = d => addDays(d, -((new Date(d + 'T12:00:00').getDay() + 6) % 7));
+
+export async function renderExpenses(view, arg) {
+  const today = isoDay();
+  const thisMonth = today.slice(0, 7);
+  // الافتراضي: الأسبوع (المشتريات أسبوعية). "2026-12" = شهر، و"w2026-12-14" = أسبوع يبدأ بالاثنين
+  const isMonth = /^\d{4}-\d{2}$/.test(arg || '');
+  const ym = isMonth ? arg : thisMonth;
+  const wk = !isMonth && /^w\d{4}-\d{2}-\d{2}$/.test(arg || '') ? mondayOf(arg.slice(1)) : mondayOf(today);
+  const [from, to] = isMonth ? monthRange(ym) : [wk, addDays(wk, 6)];
+  const dm = d => d.slice(8) + '/' + d.slice(5, 7);
+  const title = isMonth ? fmtMonth(ym) : `${dm(from)} – ${dm(to)}`;
+  const canNext = isMonth ? ym < thisMonth : to < today;
   const [rows, cats] = await Promise.all([db.listExpenses(from, to), db.listCategories()]);
   const catBy = Object.fromEntries(cats.map(c => [c.key, c]));
 
@@ -29,12 +38,16 @@ export async function renderExpenses(view, ymArg) {
   view.innerHTML = `
     <header class="day-nav">
       <button class="round" id="prev">${document.dir === 'rtl' ? '→' : '←'}</button>
-      <div class="day-title"><span>${esc(fmtMonth(ym))}</span></div>
-      <button class="round" id="next" ${ym >= thisMonth ? 'disabled' : ''}>${document.dir === 'rtl' ? '←' : '→'}</button>
+      <div class="day-title"><span dir="ltr">${esc(title)}</span></div>
+      <button class="round" id="next" ${canNext ? '' : 'disabled'}>${document.dir === 'rtl' ? '←' : '→'}</button>
     </header>
+    <div class="seg period" id="pv">
+      <button data-v="w" class="${isMonth ? '' : 'on'}">${t('viewWeek')}</button>
+      <button data-v="m" class="${isMonth ? 'on' : ''}">${t('viewMonth')}</button>
+    </div>
 
     <section class="card totals red">
-      <div class="big-total"><span>${t('expMonthTotal')}</span><b>${fmtMoney(sum.ttc)}</b></div>
+      <div class="big-total"><span>${t(isMonth ? 'expMonthTotal' : 'expWeekTotal')}</span><b>${fmtMoney(sum.ttc)}</b></div>
       <div class="line"><span>${t('expTotalHt')}</span><span>${fmtMoney(sum.ht)}</span></div>
       <div class="line"><span>${t('expTva')}</span><span>${fmtMoney(sum.tva)}</span></div>
       <div class="line"><span>${t('countInvoices')}</span><span>${rows.length}</span></div>
@@ -74,10 +87,12 @@ export async function renderExpenses(view, ymArg) {
     <a class="fab" href="#/expense/new">＋ ${t('newExpense')}</a>
   `;
 
-  $('#prev').onclick = () => go(`#/expenses/${addMonths(ym, -1)}`);
-  $('#next').onclick = () => go(`#/expenses/${addMonths(ym, 1)}`);
+  $('#prev').onclick = () => go(isMonth ? `#/expenses/${addMonths(ym, -1)}` : `#/expenses/w${addDays(wk, -7)}`);
+  $('#next').onclick = () => go(isMonth ? `#/expenses/${addMonths(ym, 1)}` : `#/expenses/w${addDays(wk, 7)}`);
+  $('#pv').querySelectorAll('button').forEach(b => b.onclick = () =>
+    go(b.dataset.v === 'm' ? `#/expenses/${(isMonth ? ym : from.slice(0, 7))}` : `#/expenses/w${isMonth ? mondayOf(ym === thisMonth ? today : to) : wk}`));
   live(tb => {
-    if ((tb === 'expenses' || tb === 'expense_categories') && view.isConnected) renderExpenses(view, ym);
+    if ((tb === 'expenses' || tb === 'expense_categories') && view.isConnected) renderExpenses(view, arg);
   });
 }
 
