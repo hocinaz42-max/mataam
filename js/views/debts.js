@@ -5,10 +5,22 @@ import { $, esc, toast, go } from '../ui.js';
 const r2 = n => Math.round(n * 100) / 100;
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
 
-// الديون خاصة: تُحفظ في هذا الهاتف فقط (لا تُرسل إلى قاعدة البيانات ولا يراها الشريك)
-const KEY = 'mataam_private_debts';
-async function load() { try { return JSON.parse(localStorage.getItem(KEY) || '[]'); } catch { return []; } }
-const save = async debts => localStorage.setItem(KEY, JSON.stringify(debts));
+// الديون مشتركة: تُحفظ في الإعدادات (يراها الشريكان)
+const KEY = 'mataam_private_debts';   // قديماً كانت خاصة بالهاتف: ننقلها مرة واحدة
+async function load() {
+  let list = (await db.getSettings()).debts || [];
+  try {
+    const old = JSON.parse(localStorage.getItem(KEY) || '[]');
+    if (old.length) {
+      const have = new Set(list.map(d => d.id));
+      list = [...list, ...old.filter(d => !have.has(d.id))];
+      await db.saveSettings({ debts: list });
+      localStorage.removeItem(KEY);
+    }
+  } catch (e) { console.error(e); }
+  return list;
+}
+const save = debts => db.saveSettings({ debts });
 
 // عدد الأشهر المنقضية من بداية الخطة (للمقارنة بين المفروض والمدفوع)
 function monthsElapsed(start, today) {
