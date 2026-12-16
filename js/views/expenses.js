@@ -46,6 +46,9 @@ async function skipAuto(invoiceNo) {
 }
 const DEFAULT_WEEKLY = ['food', 'drinks', 'cleaning', 'packaging'];
 export const freqOf = (map, key) => (map && map[key]) || (DEFAULT_WEEKLY.includes(key) ? 'w' : 'm');
+// الأولوية: إعداد المورد ثم إعداد الفئة
+const supKey = n => (n || '').trim().toLowerCase();
+export const freqRow = (setg, r) => (r.supplier && setg.exp_freq_sup?.[supKey(r.supplier)]) || freqOf(setg.exp_freq, r.category);
 export async function renderExpenses(view, arg) {
   const today = isoDay();
   const thisMonth = today.slice(0, 7);
@@ -61,7 +64,7 @@ export async function renderExpenses(view, arg) {
   const [allRows, cats, setg] = await Promise.all([db.listExpenses(from, to), db.listCategories(), db.getSettings()]);
   const fmap = setg.exp_freq || {};
   const recRules = setg.recurring || [];
-  const rows = allRows.filter(r => freqOf(fmap, r.category) === (isMonth ? 'm' : 'w'));
+  const rows = allRows.filter(r => freqRow(setg, r) === (isMonth ? 'm' : 'w'));
   const catBy = Object.fromEntries(cats.map(c => [c.key, c]));
 
   const sum = { ttc: 0, ht: 0, tva: 0 };
@@ -127,7 +130,7 @@ export async function renderExpenses(view, arg) {
           <span class="ic">${cat?.icon || '📌'}</span>
           <span class="mid">
             <b>${esc(r.supplier || catName(cat))}</b>
-            <small>${esc(fmtDayShort(r.day))} · ${esc(catName(cat))}${r.payment === 'cash' ? ' · 💶' : ''} · ${freqOf(fmap, r.category) === 'w' ? '🔁' : '📅'}${(r.invoice_no || '').startsWith('auto:') ? ' · 🤖' : ''}</small>
+            <small>${esc(fmtDayShort(r.day))} · ${esc(catName(cat))}${r.payment === 'cash' ? ' · 💶' : ''} · ${freqRow(setg, r) === 'w' ? '🔁' : '📅'}${(r.invoice_no || '').startsWith('auto:') ? ' · 🤖' : ''}</small>
           </span>
           <span class="end">
             <b>${fmtMoney(c.ttc)}</b>
@@ -182,6 +185,8 @@ export async function renderExpenseForm(view, idArg) {
     db.getSettings(),
   ]);
   const fmap = { ...(setg.exp_freq || {}) };
+  const smap = { ...(setg.exp_freq_sup || {}) };
+  const curFreq = () => (st.supplier.trim() && smap[supKey(st.supplier)]) || (st.category ? freqOf(fmap, st.category) : null);
   if (!isNew && !existing) { go('#/expenses'); return; }
 
   // ذاكرة الموردين: آخر صنف ونسبة وطريقة دفع لكل مورد
@@ -213,7 +218,7 @@ export async function renderExpenseForm(view, idArg) {
   let payTouched = !isNew;
   const CASH_CATS = ['cleaning'];   // أصناف تُدفع عادةً نقداً
   let pendingPhoto = null, removePhoto = false;
-  function backArg() { return (st.category && freqOf(fmap, st.category) === 'm') ? st.day.slice(0, 7) : 'w' + st.day; }
+  function backArg() { return (curFreq() === 'm') ? st.day.slice(0, 7) : 'w' + st.day; }
   const visibleCats = cats.filter(c => !c.archived || c.key === st.category);
 
   view.innerHTML = `
@@ -350,13 +355,15 @@ export async function renderExpenseForm(view, idArg) {
 
   // ---------- الصنف والمورد ----------
   function drawFreq() {
-    const f = st.category ? freqOf(fmap, st.category) : null;
+    const f = curFreq();
     view.querySelectorAll('[data-fq]').forEach(b => b.classList.toggle('on', b.dataset.fq === f));
   }
   view.querySelectorAll('[data-fq]').forEach(b => b.onclick = async () => {
-    if (!st.category) { toast(t('pickCatFirst'), 'err'); return; }
-    fmap[st.category] = b.dataset.fq; drawFreq();
-    try { await db.saveSettings({ exp_freq: fmap }); toast(t('saved')); } catch (e) { console.error(e); toast(t('saveError'), 'err'); }
+    const sup = st.supplier.trim();
+    if (!sup && !st.category) { toast(t('pickCatFirst'), 'err'); return; }
+    if (sup) smap[supKey(sup)] = b.dataset.fq; else fmap[st.category] = b.dataset.fq;
+    drawFreq();
+    try { await db.saveSettings(sup ? { exp_freq_sup: smap } : { exp_freq: fmap }); toast(t('saved')); } catch (e) { console.error(e); toast(t('saveError'), 'err'); }
   });
   function pickCategory(key, fromUser = true) {
     st.category = key; drawFreq();
@@ -370,7 +377,7 @@ export async function renderExpenseForm(view, idArg) {
 
   const sup = $('#supplier');
   sup.oninput = () => {
-    st.supplier = sup.value; setDirty();
+    st.supplier = sup.value; setDirty(); drawFreq();
     const m = supMemory[sup.value.trim().toLowerCase()];
     if (m && isNew) {
       if (m.category) { rateTouched = false; pickCategory(m.category); }
