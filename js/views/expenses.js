@@ -11,6 +11,9 @@ const RATE_LABEL = r => fmtPct(r);
 const mondayOf = d => addDays(d, -((new Date(d + 'T12:00:00').getDay() + 6) % 7));
 
 let supFilter = '';
+let freqFilter = 'all';   // all | w | m
+const DEFAULT_WEEKLY = ['food', 'drinks', 'cleaning', 'packaging'];
+export const freqOf = (map, key) => (map && map[key]) || (DEFAULT_WEEKLY.includes(key) ? 'w' : 'm');
 export async function renderExpenses(view, arg) {
   const today = isoDay();
   const thisMonth = today.slice(0, 7);
@@ -22,7 +25,9 @@ export async function renderExpenses(view, arg) {
   const dm = d => d.slice(8) + '/' + d.slice(5, 7);
   const title = isMonth ? fmtMonth(ym) : `${dm(from)} – ${dm(to)}`;
   const canNext = isMonth ? ym < thisMonth : to < today;
-  const [rows, cats] = await Promise.all([db.listExpenses(from, to), db.listCategories()]);
+  const [allRows, cats, setg] = await Promise.all([db.listExpenses(from, to), db.listCategories(), db.getSettings()]);
+  const fmap = setg.exp_freq || {};
+  const rows = freqFilter === 'all' ? allRows : allRows.filter(r => freqOf(fmap, r.category) === freqFilter);
   const catBy = Object.fromEntries(cats.map(c => [c.key, c]));
 
   const sum = { ttc: 0, ht: 0, tva: 0 };
@@ -50,6 +55,12 @@ export async function renderExpenses(view, arg) {
     <div class="seg period" id="pv">
       <button data-v="w" class="${isMonth ? '' : 'on'}">${t('viewWeek')}</button>
       <button data-v="m" class="${isMonth ? 'on' : ''}">${t('viewMonth')}</button>
+    </div>
+
+    <div class="seg period" id="fq">
+      <button data-f="all" class="${freqFilter === 'all' ? 'on' : ''}">${t('freqAll')}</button>
+      <button data-f="w" class="${freqFilter === 'w' ? 'on' : ''}">🔁 ${t('freqWeekly')}</button>
+      <button data-f="m" class="${freqFilter === 'm' ? 'on' : ''}">📅 ${t('freqMonthly')}</button>
     </div>
 
     <section class="card totals red">
@@ -88,7 +99,7 @@ export async function renderExpenses(view, arg) {
           <span class="ic">${cat?.icon || '📌'}</span>
           <span class="mid">
             <b>${esc(r.supplier || catName(cat))}</b>
-            <small>${esc(fmtDayShort(r.day))} · ${esc(catName(cat))}${r.payment === 'cash' ? ' · 💶' : ''}</small>
+            <small>${esc(fmtDayShort(r.day))} · ${esc(catName(cat))}${r.payment === 'cash' ? ' · 💶' : ''} · ${freqOf(fmap, r.category) === 'w' ? '🔁' : '📅'}</small>
           </span>
           <span class="end">
             <b>${fmtMoney(c.ttc)}</b>
@@ -112,6 +123,7 @@ export async function renderExpenses(view, arg) {
   const sa = $('#supAll'); if (sa) sa.onclick = () => { supFilter = ''; renderExpenses(view, arg); };
   $('#prev').onclick = () => go(isMonth ? `#/expenses/${addMonths(ym, -1)}` : `#/expenses/w${addDays(wk, -7)}`);
   $('#next').onclick = () => go(isMonth ? `#/expenses/${addMonths(ym, 1)}` : `#/expenses/w${addDays(wk, 7)}`);
+  $('#fq').querySelectorAll('button').forEach(b => b.onclick = () => { freqFilter = b.dataset.f; renderExpenses(view, arg); });
   $('#pv').querySelectorAll('button').forEach(b => b.onclick = () =>
     go(b.dataset.v === 'm' ? `#/expenses/${(isMonth ? ym : from.slice(0, 7))}` : `#/expenses/w${isMonth ? mondayOf(ym === thisMonth ? today : to) : wk}`));
   live(tb => {
@@ -124,11 +136,13 @@ export async function renderExpenses(view, arg) {
 // =====================================================================
 export async function renderExpenseForm(view, idArg) {
   const isNew = !idArg || idArg === 'new';
-  const [cats, existing, recent] = await Promise.all([
+  const [cats, existing, recent, setg] = await Promise.all([
     db.listCategories(),
     isNew ? null : db.getExpense(idArg),
     db.recentExpenses(),
+    db.getSettings(),
   ]);
+  const fmap = { ...(setg.exp_freq || {}) };
   if (!isNew && !existing) { go('#/expenses'); return; }
 
   // ذاكرة الموردين: آخر صنف ونسبة وطريقة دفع لكل مورد
@@ -177,6 +191,12 @@ export async function renderExpenseForm(view, idArg) {
         ${visibleCats.map(c => `<button type="button" class="cat ${c.key === st.category ? 'on' : ''}" data-cat="${esc(c.key)}">
           <span>${c.icon}</span><small>${esc(catName(c))}</small></button>`).join('')}
       </div>
+      <h3 class="mt">${t('freqHow')}</h3>
+      <div class="seg" id="freqSeg">
+        <button type="button" data-fq="w">🔁 ${t('freqWeekly')}</button>
+        <button type="button" data-fq="m">📅 ${t('freqMonthly')}</button>
+      </div>
+      <p class="muted small">${t('freqHint')}</p>
     </section>
 
     <section class="card form">
@@ -284,8 +304,17 @@ export async function renderExpenseForm(view, idArg) {
   }
 
   // ---------- الصنف والمورد ----------
+  function drawFreq() {
+    const f = st.category ? freqOf(fmap, st.category) : null;
+    view.querySelectorAll('[data-fq]').forEach(b => b.classList.toggle('on', b.dataset.fq === f));
+  }
+  view.querySelectorAll('[data-fq]').forEach(b => b.onclick = async () => {
+    if (!st.category) { toast(t('pickCatFirst'), 'err'); return; }
+    fmap[st.category] = b.dataset.fq; drawFreq();
+    try { await db.saveSettings({ exp_freq: fmap }); toast(t('saved')); } catch (e) { console.error(e); toast(t('saveError'), 'err'); }
+  });
   function pickCategory(key, fromUser = true) {
-    st.category = key;
+    st.category = key; drawFreq();
     view.querySelectorAll('[data-cat]').forEach(b => b.classList.toggle('on', b.dataset.cat === key));
     const c = cats.find(x => x.key === key);
     if (c && !rateTouched && !split) { rate = Number(c.default_tva); syncSimple(); drawAmount(); drawTotals(); }
@@ -368,7 +397,7 @@ export async function renderExpenseForm(view, idArg) {
     catch (e) { console.error(e); toast(t('saveError'), 'err'); }
   };
 
-  drawAmount();
+  drawAmount(); drawFreq();
   drawTotals();
   drawPhoto();
   return () => { guard.dirty = false; };
