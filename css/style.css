@@ -454,3 +454,5 @@ a.card.alert { display: flex; flex-direction: column; }
 .sup-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
 .sup-chips .chip { min-height: 40px; padding: 6px 12px; }
 .sup-chips .chip.on { background: var(--ink); color: #fff; }
+
+.form-head .del-top { margin-inline-start: auto; background: #fee2e2; border-color: #fca5a5; font-size: 1.2rem; }

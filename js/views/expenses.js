@@ -155,8 +155,9 @@ export async function renderExpenseForm(view, idArg) {
 
   view.innerHTML = `
     <header class="form-head">
-      <a class="round" href="#/expenses/${st.day.slice(0, 7)}">${document.dir === 'rtl' ? '→' : '←'}</a>
+      <a class="round" href="#/expenses/w${st.day}">${document.dir === 'rtl' ? '→' : '←'}</a>
       <h2>${isNew ? '🧾 ' + t('newExpense') : '✏️ ' + t('editExpense')}</h2>
+      ${existing ? `<button type="button" class="round del-top" id="delTop" aria-label="${t('deleteExpense')}">🗑️</button>` : ''}
     </header>
     ${existing ? `<div class="status done"><small>✅ ${esc(t('recordedBy', { name: db.nameOf(existing.created_by), time: fmtDateTime(existing.created_at) }))}
       ${existing.updated_at !== existing.created_at ? `<br>✏️ ${esc(t('editedBy', { name: db.nameOf(existing.updated_by), time: fmtDateTime(existing.updated_at) }))}` : ''}</small></div>` : ''}
@@ -341,7 +342,7 @@ export async function renderExpenseForm(view, idArg) {
       await db.saveExpense(row);
       setDirty(false);
       toast(t('saved'));
-      go(`#/expenses/${st.day.slice(0, 7)}`);
+      go(`#/expenses/w${st.day}`);
     } catch (e) {
       console.error(e);
       toast(t('saveError'), 'err');
@@ -349,9 +350,11 @@ export async function renderExpenseForm(view, idArg) {
     }
   };
   const del = $('#del');
+  const delTop = $('#delTop');
+  if (delTop) delTop.onclick = () => del.click();
   if (del) del.onclick = async () => {
     if (!confirm(t('deleteConfirm'))) return;
-    try { await db.deleteExpense(st.id); setDirty(false); toast(t('deleted')); go(`#/expenses/${st.day.slice(0, 7)}`); }
+    try { await db.deleteExpense(st.id); setDirty(false); toast(t('deleted')); go(`#/expenses/w${st.day}`); }
     catch (e) { console.error(e); toast(t('saveError'), 'err'); }
   };
 
