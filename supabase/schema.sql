@@ -394,3 +394,33 @@ alter table public.employees add column if not exists cash_daily  boolean       
 do $$ begin
   alter table public.employees add constraint employees_bank_chk check (bank_amount >= 0 and bank_days between 0 and 31);
 exception when duplicate_object then null; end $$;
+
+-- =====================================================================
+--  المرحلة 8: الحساب البنكي (رصيد + حركات يدوية)
+-- =====================================================================
+create table if not exists public.bank_movements (
+  id          bigint generated always as identity primary key,
+  day         date not null,
+  kind        text not null check (kind in ('in', 'out', 'adjust')),
+  amount      numeric(10,2) not null check (amount <> 0 and (kind = 'adjust' or amount > 0)),
+  note        text,
+  created_by uuid references public.profiles, created_at timestamptz,
+  updated_by uuid references public.profiles, updated_at timestamptz
+);
+create index if not exists bank_movements_day_idx on public.bank_movements (day);
+
+do $$
+declare tb text := 'bank_movements';
+begin
+  execute format('drop trigger if exists %I on public.%I', tb || '_stamp', tb);
+  execute format('create trigger %I before insert or update on public.%I for each row execute function public.stamp_row()', tb || '_stamp', tb);
+  execute format('drop trigger if exists %I on public.%I', tb || '_log', tb);
+  execute format('create trigger %I after insert or update or delete on public.%I for each row execute function public.log_change(''id'')', tb || '_log', tb);
+  execute format('alter table public.%I enable row level security', tb);
+  execute format('drop policy if exists %I on public.%I', tb || '_all', tb);
+  execute format('create policy %I on public.%I for all to authenticated using (public.is_member()) with check (public.is_member())', tb || '_all', tb);
+  begin
+    execute format('alter publication supabase_realtime add table public.%I', tb);
+  exception when others then null;
+  end;
+end $$;

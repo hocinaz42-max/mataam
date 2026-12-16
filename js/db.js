@@ -232,7 +232,7 @@ function demoBackend() {
   let me = null;
   const listeners = new Set();
   const emit = t => listeners.forEach(f => f(t));
-  window.addEventListener('storage', e => { if (e.key === K) ['daily_sales', 'expenses', 'employees', 'payroll_months', 'payroll_payments', 'work_days', 'partner_withdrawals', 'cash_movements', 'settings'].forEach(emit); });
+  window.addEventListener('storage', e => { if (e.key === K) ['daily_sales', 'expenses', 'employees', 'payroll_months', 'payroll_payments', 'work_days', 'partner_withdrawals', 'cash_movements', 'bank_movements', 'settings'].forEach(emit); });
 
   return {
     demoPeople: PEOPLE,

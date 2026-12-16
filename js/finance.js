@@ -134,3 +134,34 @@ export async function computeCash() {
     },
   };
 }
+
+// رصيد الحساب البنكي منذ رصيد البداية
+export async function computeBank() {
+  const s = await db.getSettings();
+  const opening = s.bank_opening;
+  if (!opening || !opening.day) return null;
+  const from = opening.day, to = isoDay();
+  const [sales, expenses, pays, withdrawals, cashMoves, moves] = await Promise.all([
+    db.listSales(from, to), db.listExpenses(from, to),
+    db.rows('payroll_payments', { gte: { day: from }, lte: { day: to } }),
+    db.rows('partner_withdrawals', { gte: { day: from }, lte: { day: to } }),
+    db.rows('cash_movements', { gte: { day: from }, lte: { day: to } }),
+    db.rows('bank_movements', { gte: { day: from }, lte: { day: to } }),
+  ]);
+  const cbRate = Number(s.cb_rate ?? 0.5) / 100, uberRate = Number(s.uber_rate ?? 30) / 100;
+  const ev = [];
+  for (const x of sales) {
+    if (x.closed) continue;
+    if (Number(x.cb)) ev.push({ day: x.day, kind: 'sales_cb', amount: r2(Number(x.cb) * (1 - cbRate)), ref: `#/sales/${x.day}` });
+    if (Number(x.uber_eats)) ev.push({ day: x.day, kind: 'sales_uber', amount: r2(Number(x.uber_eats) * (1 - uberRate)), ref: `#/sales/${x.day}` });
+  }
+  for (const x of expenses) if (x.payment !== 'cash') ev.push({ day: x.day, kind: 'expense', label: x.supplier, amount: -computeExpense(x).ttc, ref: `#/expense/${x.id}` });
+  for (const x of pays) if (x.payment === 'bank') ev.push({ day: x.day, kind: 'salary', amount: -Number(x.amount), ref: `#/employee/${x.employee_id}/${x.month}` });
+  for (const x of withdrawals) if (x.payment !== 'cash') ev.push({ day: x.day, kind: 'withdrawal', amount: -Number(x.amount), ref: '#/partners' });
+  for (const x of cashMoves) if (x.kind === 'deposit') ev.push({ day: x.day, kind: 'deposit', label: x.note, amount: Number(x.amount), ref: '#/cash' });
+  for (const x of moves) ev.push({ day: x.day, kind: x.kind, label: x.note, amount: x.kind === 'out' ? -Number(x.amount) : Number(x.amount), id: x.id, created_by: x.created_by });
+  ev.sort((a, b) => b.day.localeCompare(a.day));
+  const sum = k => r2(ev.filter(e => e.kind === k).reduce((a, e) => a + e.amount, 0));
+  const balance = r2(Number(opening.amount) + ev.reduce((a, e) => a + e.amount, 0));
+  return { opening, balance, events: ev, parts: Object.fromEntries(['sales_cb', 'sales_uber', 'deposit', 'in', 'expense', 'salary', 'withdrawal', 'out', 'adjust'].map(k => [k, sum(k)])) };
+}
