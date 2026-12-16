@@ -460,3 +460,6 @@ a.card.alert { display: flex; flex-direction: column; }
 .exp-wrap { display: flex; align-items: stretch; gap: 6px; }
 .exp-wrap .exp-row { flex: 1; min-width: 0; }
 .row-del { flex: none; width: 48px; border: 1px solid #fca5a5; background: #fee2e2; border-radius: 14px; font-size: 1.25rem; cursor: pointer; }
+
+.chk-line { display: flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 700; }
+.chk-line input { width: 24px; height: 24px; accent-color: var(--violet, #7c3aed); }

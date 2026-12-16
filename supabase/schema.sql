@@ -386,3 +386,11 @@ begin
   exception when others then null;
   end;
 end $$;
+
+-- ---------- Phase 7: تحويل بنكي شهري + نقد يومي ----------
+alter table public.employees add column if not exists bank_amount numeric(10,2) not null default 0;
+alter table public.employees add column if not exists bank_days   integer       not null default 0;
+alter table public.employees add column if not exists cash_daily  boolean       not null default false;
+do $$ begin
+  alter table public.employees add constraint employees_bank_chk check (bank_amount >= 0 and bank_days between 0 and 31);
+exception when duplicate_object then null; end $$;

@@ -23,7 +23,7 @@ export async function loadPayrollMonth(ym) {
   if (ym <= thisMonth) {
     const missing = employees
       .filter(e => activeIn(e, ym) && !months.some(m => m.employee_id === e.id))
-      .map(e => ({ employee_id: e.id, month: ym, net_due: e.monthly_net, charges: e.monthly_charges }));
+      .map(e => ({ employee_id: e.id, month: ym, net_due: isDaily(e) ? (Number(e.bank_amount) || 0) : e.monthly_net, charges: isDaily(e) ? 0 : e.monthly_charges }));
     if (missing.length) {
       await db.insertMissing('payroll_months', missing, 'employee_id,month');
       months = await db.rows('payroll_months', { eq: { month: ym } });
@@ -35,7 +35,7 @@ export async function loadPayrollMonth(ym) {
     .map(e => {
       const m = months.find(x => x.employee_id === e.id);
       const pays = payments.filter(p => p.employee_id === e.id);
-      const due = r2(m ? m.net_due : e.monthly_net);
+      const due = r2(m ? m.net_due : (isDaily(e) ? e.bank_amount : e.monthly_net));
       const charges = r2(m ? m.charges : e.monthly_charges);
       const paid = r2(pays.reduce((s, p) => s + Number(p.amount), 0));
       const advances = r2(pays.filter(p => p.kind === 'advance').reduce((s, p) => s + Number(p.amount), 0));
@@ -65,14 +65,42 @@ const WD = { ar: ['إثن', 'ثلا', 'أرب', 'خمي', 'جمع', 'سبت', '�
 // يجعل راتب الشهر = مجموع أيام العمل المسجّلة (فتبقى الأرباح والتقارير صحيحة)
 export async function syncWorkMonth(empId, ym) {
   const [from, to] = monthRange(ym);
-  const [days, rows] = await Promise.all([
-    db.rows('work_days', { eq: { employee_id: empId }, gte: { day: from }, lte: { day: to } }),
+  const [emp, days, rows] = await Promise.all([
+    db.one('employees', empId),
+    db.rows('work_days', { eq: { employee_id: empId }, gte: { day: from }, lte: { day: to }, order: [['day', true]] }),
     db.rows('payroll_months', { eq: { employee_id: empId, month: ym } }),
   ]);
-  const net = r2(days.reduce((a, x) => a + Number(x.amount), 0));
+  if (!emp) return;
+  // الأيام الأولى المغطاة بالتحويل البنكي لا تُدفع نقداً (أجرتها 0)
+  const free = emp.pay_type === 'day' ? Number(emp.bank_days) || 0 : 0;
+  let cash = 0;
+  for (let i = 0; i < days.length; i++) {
+    const want = i < free ? 0 : rateFor(emp, days[i].day);
+    if (Number(days[i].amount) !== want) await db.save('work_days', { id: days[i].id, employee_id: empId, day: days[i].day, amount: want });
+    cash += want;
+  }
+  const bank = isDaily(emp) ? Number(emp.bank_amount) || 0 : 0;
+  const net = r2(bank + cash);
   const cur = rows[0];
   if (cur) { if (Number(cur.net_due) !== net || Number(cur.charges)) await db.save('payroll_months', { id: cur.id, employee_id: empId, month: ym, net_due: net, charges: 0, note: cur.note }); }
   else if (net) await db.save('payroll_months', { employee_id: empId, month: ym, net_due: net, charges: 0 });
+  await syncAutoCash(emp, ym);
+}
+
+// دفعة نقدية تلقائية لكل يوم عمل (إذا فعّلتم "النقد كل يوم"): علامتها note = auto:التاريخ
+async function syncAutoCash(emp, ym) {
+  const [from, to] = monthRange(ym);
+  const [wd, pays] = await Promise.all([
+    db.rows('work_days', { eq: { employee_id: emp.id }, gte: { day: from }, lte: { day: to } }),
+    db.rows('payroll_payments', { eq: { employee_id: emp.id, month: ym } }),
+  ]);
+  const on = emp.cash_daily && emp.pay_type === 'day';
+  const want = new Map(on ? wd.filter(x => Number(x.amount) > 0).map(x => ['auto:' + x.day, x]) : []);
+  for (const p of pays.filter(p => typeof p.note === 'string' && p.note.startsWith('auto:'))) {
+    const w = want.get(p.note);
+    if (!w || Number(p.amount) !== Number(w.amount)) await db.remove('payroll_payments', p.id); else want.delete(p.note);
+  }
+  for (const [note, w] of want) await db.save('payroll_payments', { employee_id: emp.id, month: ym, day: w.day, amount: Number(w.amount), kind: 'salary', payment: 'cash', note });
 }
 
 async function toggleWork(emp, d, on) {
@@ -132,6 +160,16 @@ async function drawWeek(box, ym, onDone) {
   });
 }
 
+// تحويلات بنكية مستحقة عن الشهر الماضي (تُدفع في بداية الشهر الجديد)
+async function bankReminders(thisMonth) {
+  const prev = addMonths(thisMonth, -1);
+  const [emps, pays] = await Promise.all([db.rows('employees'), db.rows('payroll_payments', { eq: { month: prev } })]);
+  return emps.filter(e => isDaily(e) && Number(e.bank_amount) > 0 && activeIn(e, prev)).map(e => {
+    const paid = r2(pays.filter(p => p.employee_id === e.id && p.payment === 'bank').reduce((a, p) => a + Number(p.amount), 0));
+    return { emp: e, ym: prev, left: r2(Number(e.bank_amount) - paid) };
+  }).filter(r => r.left > 0.009);
+}
+
 // =====================================================================
 //  رواتب الشهر
 // =====================================================================
@@ -139,6 +177,7 @@ export async function renderPayroll(view, ymArg) {
   const thisMonth = isoDay().slice(0, 7);
   const ym = validYm(ymArg, thisMonth);
   const { list, totals } = await loadPayrollMonth(ym);
+  const reminders = ym === thisMonth ? await bankReminders(thisMonth) : [];
 
   view.innerHTML = `
     <header class="day-nav">
@@ -154,6 +193,11 @@ export async function renderPayroll(view, ymArg) {
       <div class="line"><span>${t('paidSoFar')}</span><span>${fmtMoney(totals.paid)}</span></div>
       <div class="line net"><span>${t('remainingToPay')}</span><b>${fmtMoney(totals.remaining)}</b></div>
     </section>
+
+    ${reminders.length ? `<section class="card status todo">
+      <h3>🏦 ${t('remindBank')}</h3>
+      ${reminders.map(r => `<a class="line" href="#/employee/${r.emp.id}/${r.ym}"><span>${esc(r.emp.name)}</span><b>${fmtMoney(r.left)} ›</b></a>`).join('')}
+    </section>` : ''}
 
     <section class="card wk-card" id="week" hidden></section>
 
@@ -252,12 +296,13 @@ export async function renderEmployee(view, idArg, ymArg) {
         <div class="pay-row">
           <span class="ic">${p.kind === 'advance' ? '⏩' : '💰'}</span>
           <span class="mid"><b>${fmtMoney(p.amount)}</b>
-            <small>${p.kind === 'advance' ? t('advance') : t('salaryPay')} · ${p.payment === 'cash' ? '💶' : '🏦'} · ${esc(fmtDayShort(p.day))}<br>
+            <small>${p.kind === 'advance' ? t('advance') : t('salaryPay')} · ${p.payment === 'cash' ? '💶' : '🏦'}${String(p.note || '').startsWith('auto:') ? ' 🤖' : ''} · ${esc(fmtDayShort(p.day))}<br>
             ${esc(t('recordedBy', { name: db.nameOf(p.created_by), time: fmtDateTime(p.created_at) }))}</small></span>
           <button class="chip danger" data-del="${p.id}">🗑️</button>
         </div>`).join('')}</div>` : `<p class="muted">${t('noPayments')}</p>`}
     </section>
 
+    ${isDaily(emp) && Number(emp.bank_amount) > 0 ? `<section class="card" id="split"></section>` : ''}
     ${isDaily(emp) ? `<section class="card" id="wdays"></section>` : ''}
 
     <form class="card form" id="mf" ${isDaily(emp) ? 'hidden' : ''}>
@@ -314,6 +359,22 @@ export async function renderEmployee(view, idArg, ymArg) {
       renderEmployee(view, emp.id, ym);
     } catch (err) { console.error(err); toast(t('saveError'), 'err'); }
   };
+  if ($('#split')) {
+    const bankDue = r2(emp.bank_amount), cashDue = r2(Math.max(0, x.due - bankDue));
+    const sumBy = m => r2(x.pays.filter(p => p.payment === m).reduce((a, p) => a + Number(p.amount), 0));
+    const bankPaid = sumBy('bank'), cashPaid = sumBy('cash');
+    const row = (ic, nm, due, paid) => `<div class="line"><span>${ic} ${nm}</span><span>${fmtMoney(due)} − ${fmtMoney(paid)} = <b>${fmtMoney(Math.max(0, r2(due - paid)))}</b></span></div>`;
+    $('#split').innerHTML = `<h3>${t('splitTitle')}</h3>
+      ${row('🏦', t('bankShort'), bankDue, bankPaid)}${row('💶', t('cashShort'), cashDue, cashPaid)}
+      ${bankDue > bankPaid ? `<button type="button" class="btn" id="payBankBtn">🏦 ${t('recordTransfer', { n: fmtMoney(bankDue - bankPaid) })}</button>` : ''}`;
+    const pb = $('#payBankBtn');
+    if (pb) pb.onclick = () => {
+      pay.amount = r2(bankDue - bankPaid); amt.value = amountStr(pay.amount); pay.kind = 'salary'; pay.payment = 'bank';
+      $('#kind').querySelectorAll('button').forEach(o => o.classList.toggle('on', o.dataset.v === 'salary'));
+      $('#pway').querySelectorAll('button').forEach(o => o.classList.toggle('on', o.dataset.v === 'bank'));
+      amt.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    };
+  }
   if (isDaily(emp)) {
     const [from, to] = monthRange(ym);
     const wd = await db.rows('work_days', { eq: { employee_id: emp.id }, gte: { day: from }, lte: { day: to }, order: [['day', true]] });
@@ -368,6 +429,14 @@ export async function renderEmployeeEdit(view, idArg) {
       <div data-pt="week">
         <label>💶 ${t('weekRate')}<input name="week_rate" inputmode="decimal" value="${amountStr(emp?.week_rate)}" dir="ltr" placeholder="0"></label>
       </div>
+      <div data-pt="day">
+        <div class="two">
+          <label>🏦 ${t('bankAmount')}<input name="bank_amount" inputmode="decimal" value="${amountStr(emp?.bank_amount)}" dir="ltr" placeholder="0"></label>
+          <label>🗓️ ${t('bankDays')}<input name="bank_days" inputmode="numeric" value="${emp?.bank_days || ''}" dir="ltr" placeholder="0"></label>
+        </div>
+        <label class="chk-line"><input type="checkbox" name="cash_daily" ${emp?.cash_daily ? 'checked' : ''}> 💶 ${t('cashDaily')}</label>
+        <p class="muted small">ℹ️ ${t('bankHint')}</p>
+      </div>
       <p class="muted small" data-pt="day week">✅ ${t('dailyHint')}</p>
       <div class="two">
         <label>📅 ${t('startDate2')}<input type="date" name="start_date" value="${emp?.start_date || (isNew ? isoDay() : '')}" required></label>
@@ -410,6 +479,9 @@ export async function renderEmployeeEdit(view, idArg) {
       day_rate: parseAmount(f.get('day_rate')),
       weekend_rate: parseAmount(f.get('weekend_rate')),
       week_rate: parseAmount(f.get('week_rate')),
+      bank_amount: f.get('pay_type') === 'month' ? 0 : parseAmount(f.get('bank_amount')),
+      bank_days: f.get('pay_type') === 'day' ? Math.min(31, parseInt(f.get('bank_days'), 10) || 0) : 0,
+      cash_daily: f.get('pay_type') === 'day' && f.get('cash_daily') === 'on',
       start_date: f.get('start_date') || null,
       end_date: f.get('end_date') || null,
       note: f.get('note').trim() || null,
