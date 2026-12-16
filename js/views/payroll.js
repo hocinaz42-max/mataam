@@ -160,11 +160,11 @@ async function drawWeek(box, ym, onDone) {
   });
 }
 
-// تحويلات بنكية لم تُسجَّل بعد: الشهر الحالي (يُدفع في أول الشهر) + الشهر الماضي إذا بقي منه شيء
+// تحويلات بنكية لم تُسجَّل بعد للشهر الحالي (يُدفع في أول الشهر)
 async function bankReminders(thisMonth) {
   const out = [];
   const emps = (await db.rows('employees')).filter(e => Number(e.bank_amount) > 0);
-  for (const m of [addMonths(thisMonth, -1), thisMonth]) {
+  for (const m of [thisMonth]) {
     const pays = await db.rows('payroll_payments', { eq: { month: m } });
     for (const e of emps.filter(e => activeIn(e, m))) {
       const paid = r2(pays.filter(p => p.employee_id === e.id && p.payment === 'bank').reduce((a, p) => a + Number(p.amount), 0));
