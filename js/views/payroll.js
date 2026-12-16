@@ -71,12 +71,12 @@ export async function syncWorkMonth(empId, ym) {
     db.rows('payroll_months', { eq: { employee_id: empId, month: ym } }),
   ]);
   if (!emp) return;
-  // الأيام الأولى المغطاة بالتحويل البنكي لا تُدفع نقداً (أجرتها 0)
+  // أول أسبوع من الشهر (الأيام 1..bank_days) يغطيه التحويل البنكي، فلا يُدفع عنه نقداً (أجرته 0)
   const free = emp.pay_type === 'day' ? Number(emp.bank_days) || 0 : 0;
   let cash = 0;
-  for (let i = 0; i < days.length; i++) {
-    const want = i < free ? 0 : rateFor(emp, days[i].day);
-    if (Number(days[i].amount) !== want) await db.save('work_days', { id: days[i].id, employee_id: empId, day: days[i].day, amount: want });
+  for (const d of days) {
+    const want = free && Number(d.day.slice(8)) <= free ? 0 : rateFor(emp, d.day);
+    if (Number(d.amount) !== want) await db.save('work_days', { id: d.id, employee_id: empId, day: d.day, amount: want });
     cash += want;
   }
   const bank = isDaily(emp) ? Number(emp.bank_amount) || 0 : 0;
@@ -178,9 +178,15 @@ async function bankReminders(thisMonth) {
 // =====================================================================
 //  رواتب الشهر
 // =====================================================================
+const resynced = new Set();
 export async function renderPayroll(view, ymArg) {
   const thisMonth = isoDay().slice(0, 7);
   const ym = validYm(ymArg, thisMonth);
+  if (!resynced.has(ym) && ym <= thisMonth) {
+    resynced.add(ym);
+    try { for (const e of (await db.rows('employees')).filter(e => isDaily(e) && activeIn(e, ym))) await syncWorkMonth(e.id, ym); }
+    catch (err) { console.error(err); }
+  }
   const { list, totals } = await loadPayrollMonth(ym);
   const reminders = ym === thisMonth ? await bankReminders(thisMonth) : [];
 
