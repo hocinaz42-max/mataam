@@ -57,10 +57,14 @@ export async function renderDebts(view) {
           <label>💶<input class="pamt" inputmode="decimal" placeholder="${monthly}" dir="ltr"></label>
           <label>📅<input class="pday" type="date" value="${today}" max="${today}"></label>
         </div>
+        <div class="seg mt pway">
+          <button type="button" data-v="cash" class="on">💶 ${t('payCash')}</button>
+          <button type="button" data-v="bank">🏦 ${t('payBank')}</button>
+        </div>
         <button class="btn big primary mt padd">💾 ${t('save')}</button>
 
         ${(d.payments || []).length ? `<div class="pay-list mt">${[...d.payments].sort((a, b) => b.day.localeCompare(a.day)).map(p => `
-          <div class="pay-row"><span class="ic">💶</span>
+          <div class="pay-row"><span class="ic">${p.way === 'bank' ? '🏦' : '💶'}</span>
             <span class="mid"><b>${fmtMoney(p.amount)}</b><small>${esc(fmtDayShort(p.day))}</small></span>
             <button class="chip danger" data-delp="${esc(p.id)}">🗑️</button></div>`).join('')}</div>` : ''}
         <button class="btn danger wide mt" data-deld="${esc(d.id)}">🗑️ ${t('debtDelete')}</button>
@@ -94,11 +98,15 @@ export async function renderDebts(view) {
   };
   view.querySelectorAll('[data-debt]').forEach(card => {
     const id = card.dataset.debt;
+    let way = 'cash';
+    card.querySelectorAll('.pway button').forEach(b => b.onclick = () => {
+      way = b.dataset.v; card.querySelectorAll('.pway button').forEach(o => o.classList.toggle('on', o === b));
+    });
     card.querySelector('.padd').onclick = () => {
       const amount = parseAmount(card.querySelector('.pamt').value);
       if (!amount) { toast(t('needAmount'), 'err'); return; }
       const day = card.querySelector('.pday').value || today;
-      persist(l => l.map(d => d.id === id ? { ...d, payments: [...(d.payments || []), { id: uid(), day, amount }] } : d));
+      persist(l => l.map(d => d.id === id ? { ...d, payments: [...(d.payments || []), { id: uid(), day, amount, way }] } : d));
     };
     card.querySelectorAll('[data-delp]').forEach(b => b.onclick = () => {
       if (!confirm(t('deletePaymentConfirm'))) return;
