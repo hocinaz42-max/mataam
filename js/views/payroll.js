@@ -164,7 +164,7 @@ async function drawWeek(box, ym, onDone) {
 async function bankReminders(thisMonth) {
   const prev = addMonths(thisMonth, -1);
   const [emps, pays] = await Promise.all([db.rows('employees'), db.rows('payroll_payments', { eq: { month: prev } })]);
-  return emps.filter(e => isDaily(e) && Number(e.bank_amount) > 0 && activeIn(e, prev)).map(e => {
+  return emps.filter(e => Number(e.bank_amount) > 0 && activeIn(e, prev)).map(e => {
     const paid = r2(pays.filter(p => p.employee_id === e.id && p.payment === 'bank').reduce((a, p) => a + Number(p.amount), 0));
     return { emp: e, ym: prev, left: r2(Number(e.bank_amount) - paid) };
   }).filter(r => r.left > 0.009);
@@ -302,7 +302,7 @@ export async function renderEmployee(view, idArg, ymArg) {
         </div>`).join('')}</div>` : `<p class="muted">${t('noPayments')}</p>`}
     </section>
 
-    ${isDaily(emp) && Number(emp.bank_amount) > 0 ? `<section class="card" id="split"></section>` : ''}
+    ${Number(emp.bank_amount) > 0 ? `<section class="card" id="split"></section>` : ''}
     ${isDaily(emp) ? `<section class="card" id="wdays"></section>` : ''}
 
     <form class="card form" id="mf" ${isDaily(emp) ? 'hidden' : ''}>
@@ -420,6 +420,10 @@ export async function renderEmployeeEdit(view, idArg) {
         </div>
         <p class="muted small">ℹ️ ${t('chargesHint')}</p>
       </div>
+      <div data-pt="month day">
+        <label>🏦 ${t('bankAmount')}<input name="bank_amount" inputmode="decimal" value="${amountStr(emp?.bank_amount)}" dir="ltr" placeholder="0"></label>
+        <p class="muted small" data-pt="month">ℹ️ ${t('bankMonthHint')}</p>
+      </div>
       <div data-pt="day">
         <div class="two">
           <label>💶 ${t('dayRate')}<input name="day_rate" inputmode="decimal" value="${amountStr(emp?.day_rate)}" dir="ltr" placeholder="0"></label>
@@ -430,10 +434,7 @@ export async function renderEmployeeEdit(view, idArg) {
         <label>💶 ${t('weekRate')}<input name="week_rate" inputmode="decimal" value="${amountStr(emp?.week_rate)}" dir="ltr" placeholder="0"></label>
       </div>
       <div data-pt="day">
-        <div class="two">
-          <label>🏦 ${t('bankAmount')}<input name="bank_amount" inputmode="decimal" value="${amountStr(emp?.bank_amount)}" dir="ltr" placeholder="0"></label>
-          <label>🗓️ ${t('bankDays')}<input name="bank_days" inputmode="numeric" value="${emp?.bank_days || ''}" dir="ltr" placeholder="0"></label>
-        </div>
+        <label>🗓️ ${t('bankDays')}<input name="bank_days" inputmode="numeric" value="${emp?.bank_days || ''}" dir="ltr" placeholder="0"></label>
         <label class="chk-line"><input type="checkbox" name="cash_daily" ${emp?.cash_daily ? 'checked' : ''}> 💶 ${t('cashDaily')}</label>
         <p class="muted small">ℹ️ ${t('bankHint')}</p>
       </div>
@@ -479,7 +480,7 @@ export async function renderEmployeeEdit(view, idArg) {
       day_rate: parseAmount(f.get('day_rate')),
       weekend_rate: parseAmount(f.get('weekend_rate')),
       week_rate: parseAmount(f.get('week_rate')),
-      bank_amount: f.get('pay_type') === 'month' ? 0 : parseAmount(f.get('bank_amount')),
+      bank_amount: f.get('pay_type') === 'week' ? 0 : parseAmount(f.get('bank_amount')),
       bank_days: f.get('pay_type') === 'day' ? Math.min(31, parseInt(f.get('bank_days'), 10) || 0) : 0,
       cash_daily: f.get('pay_type') === 'day' && f.get('cash_daily') === 'on',
       start_date: f.get('start_date') || null,
