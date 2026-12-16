@@ -456,3 +456,7 @@ a.card.alert { display: flex; flex-direction: column; }
 .sup-chips .chip.on { background: var(--ink); color: #fff; }
 
 .form-head .del-top { margin-inline-start: auto; background: #fee2e2; border-color: #fca5a5; font-size: 1.2rem; }
+
+.exp-wrap { display: flex; align-items: stretch; gap: 6px; }
+.exp-wrap .exp-row { flex: 1; min-width: 0; }
+.row-del { flex: none; width: 48px; border: 1px solid #fca5a5; background: #fee2e2; border-radius: 14px; font-size: 1.25rem; cursor: pointer; }

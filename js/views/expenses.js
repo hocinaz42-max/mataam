@@ -84,7 +84,7 @@ export async function renderExpenses(view, arg) {
       ${shown.length ? shown.map(r => {
         const c = computeExpense(r);
         const cat = catBy[r.category];
-        return `<a class="exp-row" href="#/expense/${r.id}">
+        return `<div class="exp-wrap"><a class="exp-row" href="#/expense/${r.id}">
           <span class="ic">${cat?.icon || '📌'}</span>
           <span class="mid">
             <b>${esc(r.supplier || catName(cat))}</b>
@@ -94,7 +94,7 @@ export async function renderExpenses(view, arg) {
             <b>${fmtMoney(c.ttc)}</b>
             <small>${r.photo_path ? '📷' : `<em class="warn">${t('noPhoto')}</em>`}</small>
           </span>
-        </a>`;
+        </a><button type="button" class="row-del" data-del="${r.id}" aria-label="${t('deleteExpense')}">🗑️</button></div>`;
       }).join('') : `<div class="card center muted">${t('noExpenses')}</div>`}
     </section>
 
@@ -102,6 +102,13 @@ export async function renderExpenses(view, arg) {
   `;
 
   view.querySelectorAll('[data-sup]').forEach(b => b.onclick = () => { supFilter = supFilter === b.dataset.sup ? '' : b.dataset.sup; renderExpenses(view, arg); });
+  view.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
+    const r = rows.find(x => String(x.id) === b.dataset.del);
+    const label = `${r?.supplier || catName(catBy[r?.category])} — ${fmtMoney(computeExpense(r).ttc)}`;
+    if (!confirm(`${t('deleteConfirm')}\n\n${label}`)) return;
+    try { await db.deleteExpense(r.id); toast(t('deleted')); renderExpenses(view, arg); }
+    catch (e) { console.error(e); toast(t('saveError'), 'err'); }
+  });
   const sa = $('#supAll'); if (sa) sa.onclick = () => { supFilter = ''; renderExpenses(view, arg); };
   $('#prev').onclick = () => go(isMonth ? `#/expenses/${addMonths(ym, -1)}` : `#/expenses/w${addDays(wk, -7)}`);
   $('#next').onclick = () => go(isMonth ? `#/expenses/${addMonths(ym, 1)}` : `#/expenses/w${addDays(wk, 7)}`);
