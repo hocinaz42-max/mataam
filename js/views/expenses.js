@@ -157,6 +157,8 @@ export async function renderExpenseForm(view, idArg) {
   let rate = usedRates[0]?.r ?? 20;
   let amount = usedRates[0] ? st[usedRates[0].k] : 0;
   let rateTouched = !isNew;
+  let payTouched = !isNew;
+  const CASH_CATS = ['cleaning'];   // أصناف تُدفع عادةً نقداً
   let pendingPhoto = null, removePhoto = false;
   const visibleCats = cats.filter(c => !c.archived || c.key === st.category);
 
@@ -287,6 +289,7 @@ export async function renderExpenseForm(view, idArg) {
     view.querySelectorAll('[data-cat]').forEach(b => b.classList.toggle('on', b.dataset.cat === key));
     const c = cats.find(x => x.key === key);
     if (c && !rateTouched && !split) { rate = Number(c.default_tva); syncSimple(); drawAmount(); drawTotals(); }
+    if (isNew && fromUser && !payTouched) setPayment(CASH_CATS.includes(key) ? 'cash' : 'bank');
     if (fromUser) setDirty();
   }
   view.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => pickCategory(b.dataset.cat));
@@ -309,7 +312,7 @@ export async function renderExpenseForm(view, idArg) {
     st.payment = p;
     view.querySelectorAll('[data-pay]').forEach(b => b.classList.toggle('on', b.dataset.pay === p));
   }
-  view.querySelectorAll('[data-pay]').forEach(b => b.onclick = () => { setPayment(b.dataset.pay); setDirty(); });
+  view.querySelectorAll('[data-pay]').forEach(b => b.onclick = () => { payTouched = true; setPayment(b.dataset.pay); setDirty(); });
 
   // ---------- الصورة ----------
   async function drawPhoto() {
