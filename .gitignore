@@ -1,0 +1,4 @@
+voice-studio/venv/
+voice-studio/outputs/
+voice-studio/voices/
+__pycache__/
