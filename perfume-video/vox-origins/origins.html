@@ -406,16 +406,16 @@ const FROM = [                                     // name, lat, lon, label offs
 ];
 const MP = (la, lo) => map.at(la, lo), GY = (x, z) => map.y(x, z);
 const DZA = MP(HOME.lat, HOME.lon), pinH = pin(); pinH.position.set(DZA[0], GY(DZA[0], DZA[1]), DZA[1]); scene.add(pinH);
-const tagH = flat(strip(HOME.name, { size: .36, bg: YELLOW, seed: 4 })); scene.add(tagH);
+const tagH = flat(strip(HOME.name, { size: .40, bg: YELLOW, seed: 4, pad: .9 })); scene.add(tagH);
 FROM.forEach((f, i) => {
   f.at = MP(f.lat, f.lon); f.pin = pin(INK); f.pin.position.set(f.at[0], GY(f.at[0], f.at[1]), f.at[1]); scene.add(f.pin);
-  f.tag = flat(strip(f.name, { size: .26, seed: 10 + i })); scene.add(f.tag);
+  f.tag = flat(strip(f.name, { size: .30, seed: 10 + i, pad: .9 })); scene.add(f.tag);
   f.yarn = thread(.036); scene.add(f.yarn);
 });
 const bits = scraps(30, { at: [DZA[0], .3, DZA[1]], spread: [.8, .4], speed: 3, colors: [PAPER, YELLOW, PAPER, '#8f877b'] }); scene.add(bits);
 
 // the headline card stands up at the top of the map
-const card = headline(SPEC.title, { width: 4.6, highlight: SPEC.highlight }), cardUp = popup(card, { x: -.2, z: -2.75, lean: .46 });
+const card = headline(SPEC.title, { width: 5.6, highlight: SPEC.highlight }), cardUp = popup(card, { x: .1, z: -2.9, lean: .46 });
 card.position.y = .25 + card.userData.height / 2; scene.add(cardUp);
 const pen = markerCut(2.5), penG = new THREE.Group(); pen.position.x = 1.18; penG.add(pen); card.add(penG);
 
@@ -439,9 +439,9 @@ function draw(t) {
   card.userData.swipe(ink); const [tx, ty] = card.userData.tip(ink); penG.visible = !!SPEC.highlight && s >= T_INK - .18 && leave < .5; penG.position.set(tx + come * 1.6 + leave * 7, ty - come * 1.2 - leave * 5 + jitter(63, t, .02), .10 + come * .3 + leave); penG.rotation.z = -.62 + jitter(64, t, .03);
 
   const k = smooth(0, 2.6, t), up = smooth(2.6, 3.3, t);
-  const tgt = { x: lerp(-1.2, 0, k), y: 0, z: lerp(-.2, -.4, k) - up * .5 };
-  aim({ ...tgt, dist: lerp(15.5, 20.5, k) - up * .8, el: lerp(62, 56, k), az: lerp(-6, -2, k), fov: 38 });
-  moveLamp(key, tgt.x, tgt.z, 10); moveLamp(sky, tgt.x, tgt.z, 10);
+  const tgt = { x: lerp(-1.4, .1, k), y: 0, z: lerp(-.2, -.5, k) - up * .4 };
+  aim({ ...tgt, dist: lerp(21, 27.5, k) - up * .6, el: lerp(62, 57, k), az: lerp(-5, -1, k), fov: 38 });
+  moveLamp(key, tgt.x, tgt.z, 12); moveLamp(sky, tgt.x, tgt.z, 12);
   develop(t, new V3(tgt.x, .2, tgt.z), .5);
 }
 const renderAt = (t) => draw(Math.max(0, t));
