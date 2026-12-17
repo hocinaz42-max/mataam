@@ -19,16 +19,24 @@ import httpx
 from telethon import TelegramClient, events
 
 # ---------- الإعدادات ----------
-API_ID = int(os.environ["TELEGRAM_API_ID"])
-API_HASH = os.environ["TELEGRAM_API_HASH"]
-BOT_TOKEN = os.environ["TELEGRAM_TOKEN"]
-GEMINI_API_KEY = os.environ["GEMINI_API_KEY"]
+def env(name: str, default: str | None = None) -> str:
+    """يقرأ المتغير ويحذف أي مسافة أو سطر جديد دخل بالخطأ عند اللصق."""
+    value = os.environ.get(name, default)
+    if value is None:
+        raise SystemExit(f"Missing variable: {name}")
+    return re.sub(r"\s+", "", value)
 
-ALLOWED_USERS = {int(x) for x in os.environ.get("ALLOWED_USERS", "").split(",") if x.strip()}
+
+API_ID = int(env("TELEGRAM_API_ID"))
+API_HASH = env("TELEGRAM_API_HASH")
+BOT_TOKEN = env("TELEGRAM_TOKEN")
+GEMINI_API_KEY = env("GEMINI_API_KEY")
+
+ALLOWED_USERS = {int(x) for x in env("ALLOWED_USERS", "").split(",") if x}
 
 GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta"
 # اتركه فارغاً ليختار البوت وحده أحدث نموذج Flash متاح لمفتاحك
-GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "").strip()
+GEMINI_MODEL = env("GEMINI_MODEL", "")
 
 SEGMENT_SECONDS = 600       # طول كل جزء صوتي: 10 دقائق
 CORRECT_CHUNK_CHARS = 12000 # حجم القطعة التي تُصحَّح في كل طلب
@@ -365,6 +373,8 @@ async def process(event, status: Status):
 
 
 def main():
+    log.info("api_id=%s api_hash length=%s (should be 32) token has ':' = %s",
+             API_ID, len(API_HASH), ":" in BOT_TOKEN)
     bot.start(bot_token=BOT_TOKEN)
     log.info("bot started")
     bot.run_until_disconnected()
