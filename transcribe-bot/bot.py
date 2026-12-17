@@ -2,11 +2,12 @@
 
 - يقبل ملفات حتى 2 غيغا (ساعة ونصف وأكثر) لأنه يتصل بتيليجرام عبر Telethon
   وليس عبر Bot API المحدود بـ 20 ميغا.
-- يقطع الصوت بـ ffmpeg إلى أجزاء من 10 دقائق ويفرّغ كل جزء بـ Whisper على Groq.
-- يصحّح النص ويلخّصه بنموذج لغوي (افتراضياً على Groq أيضاً، ويمكن تغييره).
+- يقطع الصوت بـ ffmpeg إلى أجزاء من 10 دقائق ويفرّغ كل جزء بـ Google Gemini.
+- يصحّح النص ويلخّصه بـ Gemini أيضاً، بمفتاح واحد.
 """
 
 import asyncio
+import base64
 import io
 import logging
 import os
@@ -21,23 +22,17 @@ from telethon import TelegramClient, events
 API_ID = int(os.environ["TELEGRAM_API_ID"])
 API_HASH = os.environ["TELEGRAM_API_HASH"]
 BOT_TOKEN = os.environ["TELEGRAM_TOKEN"]
-GROQ_API_KEY = os.environ["GROQ_API_KEY"]
+GEMINI_API_KEY = os.environ["GEMINI_API_KEY"]
 
 ALLOWED_USERS = {int(x) for x in os.environ.get("ALLOWED_USERS", "").split(",") if x.strip()}
 
-WHISPER_URL = "https://api.groq.com/openai/v1/audio/transcriptions"
-WHISPER_MODEL = os.environ.get("WHISPER_MODEL", "whisper-large-v3")
-# "ar" يحسّن دقة العربية. اتركه فارغاً ليكتشف البوت اللغة وحده.
-WHISPER_LANGUAGE = os.environ.get("WHISPER_LANGUAGE", "ar")
-
-# نموذج التصحيح والتلخيص (أي خدمة متوافقة مع OpenAI)
-LLM_URL = os.environ.get("LLM_URL", "https://api.groq.com/openai/v1/chat/completions")
-LLM_API_KEY = os.environ.get("LLM_API_KEY", GROQ_API_KEY)
-LLM_MODEL = os.environ.get("LLM_MODEL", "llama-3.3-70b-versatile")
+GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta"
+# اتركه فارغاً ليختار البوت وحده أحدث نموذج Flash متاح لمفتاحك
+GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "").strip()
 
 SEGMENT_SECONDS = 600       # طول كل جزء صوتي: 10 دقائق
-CORRECT_CHUNK_CHARS = 2500  # حجم القطعة التي تُصحَّح في كل طلب
-SUMMARY_CHUNK_CHARS = 12000 # حجم القطعة التي تُلخَّص في كل طلب
+CORRECT_CHUNK_CHARS = 12000 # حجم القطعة التي تُصحَّح في كل طلب
+SUMMARY_CHUNK_CHARS = 300000 # النص الأطول من هذا يُلخَّص على مراحل
 MAX_FILE_BYTES = 2000 * 1024 * 1024
 MSG_LIMIT = 4000
 
@@ -47,6 +42,12 @@ log = logging.getLogger("transcribe-bot")
 bot = TelegramClient("bot_session", API_ID, API_HASH)
 # ملف واحد في كل مرة حتى لا نتجاوز حدود الخدمة المجانية
 job_lock = asyncio.Lock()
+
+TRANSCRIBE_PROMPT = (
+    "فرّغ هذا التسجيل الصوتي إلى نص مكتوب حرفياً وبدقة، بنفس لغة المتكلم كما قيلت "
+    "(عربية فصحى أو دارجة أو فرنسية أو غيرها). لا تترجم ولا تلخّص ولا تعلّق ولا تضف عناوين. "
+    "إذا لم يكن في التسجيل كلام فأعد سطراً فارغاً. أعد النص فقط."
+)
 
 CORRECT_PROMPT = (
     "أنت مدقق لغوي عربي محترف. أمامك نص مفرَّغ آلياً من تسجيل صوتي، وفيه أخطاء تفريغ.\n"
@@ -123,11 +124,24 @@ async def split_audio(src: Path, out_dir: Path) -> list[Path]:
     """يحوّل الملف إلى صوت أحادي خفيف ويقطعه إلى أجزاء من 10 دقائق."""
     await run(
         "ffmpeg", "-hide_banner", "-loglevel", "error", "-i", str(src),
-        "-vn", "-ac", "1", "-ar", "16000", "-c:a", "libopus", "-b:a", "24k",
+        "-vn", "-ac", "1", "-ar", "16000", "-c:a", "libmp3lame", "-b:a", "32k",
         "-f", "segment", "-segment_time", str(SEGMENT_SECONDS),
-        str(out_dir / "part_%03d.ogg"),
+        str(out_dir / "part_%03d.mp3"),
     )
-    return sorted(out_dir.glob("part_*.ogg"))
+    return sorted(out_dir.glob("part_*.mp3"))
+
+
+def retry_delay(r: httpx.Response, attempt: int) -> float:
+    """كم ننتظر قبل إعادة المحاولة (Gemini يكتب المدة داخل رسالة الخطأ)."""
+    if r.headers.get("retry-after"):
+        try:
+            return float(r.headers["retry-after"])
+        except ValueError:
+            pass
+    m = re.search(r'"retryDelay":\s*"(\d+(?:\.\d+)?)s"', r.text)
+    if m:
+        return float(m.group(1))
+    return min(120, 5 * 2**attempt)
 
 
 async def post_retry(client: httpx.AsyncClient, url: str, on_wait=None, **kw) -> httpx.Response:
@@ -135,43 +149,77 @@ async def post_retry(client: httpx.AsyncClient, url: str, on_wait=None, **kw) ->
     for attempt in range(10):
         r = await client.post(url, **kw)
         if r.status_code == 429 or r.status_code >= 500:
-            wait = float(r.headers.get("retry-after") or 0) or min(120, 5 * 2**attempt)
-            wait = min(wait, 900) + 1
-            log.warning("limit/server error %s, waiting %ss", r.status_code, wait)
+            wait = min(retry_delay(r, attempt), 900) + 1
+            log.warning("limit/server error %s, waiting %ss: %s", r.status_code, wait, r.text[:300])
             if on_wait:
                 await on_wait(wait)
             await asyncio.sleep(wait)
             continue
+        if r.status_code >= 400:
+            log.error("API error %s: %s", r.status_code, r.text[:1000])
         r.raise_for_status()
         return r
     r.raise_for_status()
     return r
 
 
+def _version(name: str) -> tuple:
+    return tuple(int(x) for x in re.findall(r"\d+", name.split("flash")[0])) or (0,)
+
+
+async def pick_model(client: httpx.AsyncClient) -> str:
+    """يختار أحدث نموذج Gemini Flash متاح لهذا المفتاح."""
+    if GEMINI_MODEL:
+        return GEMINI_MODEL
+    r = await client.get(f"{GEMINI_BASE}/models", params={"pageSize": 1000},
+                         headers={"x-goog-api-key": GEMINI_API_KEY})
+    r.raise_for_status()
+    names = [
+        m["name"].removeprefix("models/")
+        for m in r.json().get("models", [])
+        if "generateContent" in m.get("supportedGenerationMethods", [])
+    ]
+    bad = ("lite", "image", "tts", "live", "audio", "embedding", "thinking", "exp", "8b", "robotics", "computer")
+    flash = [n for n in names if n.startswith("gemini-") and "flash" in n and not any(b in n for b in bad)]
+    stable = [n for n in flash if "preview" not in n and "latest" not in n]
+    for group in (stable, flash):
+        if group:
+            return max(group, key=lambda n: (_version(n), -len(n)))
+    if "gemini-flash-latest" in names:
+        return "gemini-flash-latest"
+    raise RuntimeError(f"no Gemini Flash model available: {names[:30]}")
+
+
+MODEL = {"name": ""}
+
+
+async def gemini(client, parts: list, on_wait) -> str:
+    if not MODEL["name"]:
+        MODEL["name"] = await pick_model(client)
+        log.info("using model %s", MODEL["name"])
+    r = await post_retry(
+        client, f"{GEMINI_BASE}/models/{MODEL['name']}:generateContent", on_wait,
+        headers={"x-goog-api-key": GEMINI_API_KEY},
+        json={"contents": [{"role": "user", "parts": parts}],
+              "generationConfig": {"temperature": 0.2}},
+    )
+    cands = r.json().get("candidates") or []
+    if not cands:
+        raise RuntimeError(f"empty response: {r.text[:500]}")
+    return "".join(p.get("text", "") for p in cands[0].get("content", {}).get("parts", [])
+                   if not p.get("thought")).strip()
+
+
 async def transcribe_part(client, path: Path, on_wait) -> str:
-    data = {"model": WHISPER_MODEL, "response_format": "text", "temperature": "0"}
-    if WHISPER_LANGUAGE:
-        data["language"] = WHISPER_LANGUAGE
-    r = await post_retry(
-        client, WHISPER_URL, on_wait,
-        headers={"Authorization": f"Bearer {GROQ_API_KEY}"},
-        data=data, files={"file": (path.name, path.read_bytes(), "audio/ogg")},
-    )
-    return r.text.strip()
+    audio = base64.b64encode(path.read_bytes()).decode()
+    return await gemini(client, [
+        {"inline_data": {"mime_type": "audio/mp3", "data": audio}},
+        {"text": TRANSCRIBE_PROMPT},
+    ], on_wait)
 
 
-async def chat(client, system: str, user: str, on_wait, max_tokens: int = 4096) -> str:
-    r = await post_retry(
-        client, LLM_URL, on_wait,
-        headers={"Authorization": f"Bearer {LLM_API_KEY}"},
-        json={
-            "model": LLM_MODEL,
-            "temperature": 0.2,
-            "max_tokens": max_tokens,
-            "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
-        },
-    )
-    return r.json()["choices"][0]["message"]["content"].strip()
+async def chat(client, system: str, user: str, on_wait, max_tokens: int = 0) -> str:
+    return await gemini(client, [{"text": system + "\n\n---\n\n" + user}], on_wait)
 
 
 class Status:
