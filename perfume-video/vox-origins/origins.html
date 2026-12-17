@@ -396,6 +396,13 @@ scrap(sheet(rectCut(5.2, 4.0, 5), { tex: texture(newsprint(1300, 1010, 5, 4, '#d
 scrap(sheet(rectCut(5.0, 3.0, 12), { color: '#2a2725', back: '#2a2725' }), 4.4, .02, -5.2, .28);
 
 // ---------------------------------------------------------------- places
+// Arabic label strip: Cairo, right to left, centred, so no letter is cut
+function tag(text, { size = .3, bg = PAPER, fg = INK, seed = 1 } = {}) {
+  const px = 150, f = `800 ${px}px Cairo`, g0 = canvas(8, 8).getContext('2d'); g0.font = f; g0.direction = 'rtl';
+  const tw = g0.measureText(text).width, w = Math.ceil(tw + px * 1.1), h = Math.ceil(px * 1.55), k = size / (px * .7);
+  const c = canvas(w, h, (g) => { g.fillStyle = bg; g.fillRect(0, 0, w, h); g.fillStyle = fg; g.font = f; g.direction = 'rtl'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, w / 2, h * .54); });
+  return sheet(rectCut(w * k, h * k, seed * 31), { tex: texture(c), box: [-w * k / 2, -h * k / 2, w * k / 2, h * k / 2], back: bg, glow: bg === YELLOW ? .22 : 0 });
+}
 const HOME = { name: 'الجزائر', lat: 36.75, lon: 3.06 };
 const FROM = [                                     // name, lat, lon, label offset [x, z], start time
   { name: 'فرنسا', lat: 43.66, lon: 6.92, off: [-.95, .25], t0: .25 },
@@ -406,10 +413,10 @@ const FROM = [                                     // name, lat, lon, label offs
 ];
 const MP = (la, lo) => map.at(la, lo), GY = (x, z) => map.y(x, z);
 const DZA = MP(HOME.lat, HOME.lon), pinH = pin(); pinH.position.set(DZA[0], GY(DZA[0], DZA[1]), DZA[1]); scene.add(pinH);
-const tagH = flat(strip(HOME.name, { size: .40, bg: YELLOW, seed: 4, pad: .9 })); scene.add(tagH);
+const tagH = flat(tag(HOME.name, { size: .40, bg: YELLOW, seed: 4 })); scene.add(tagH);
 FROM.forEach((f, i) => {
   f.at = MP(f.lat, f.lon); f.pin = pin(INK); f.pin.position.set(f.at[0], GY(f.at[0], f.at[1]), f.at[1]); scene.add(f.pin);
-  f.tag = flat(strip(f.name, { size: .30, seed: 10 + i, pad: .9 })); scene.add(f.tag);
+  f.tag = flat(tag(f.name, { size: .30, seed: 10 + i })); scene.add(f.tag);
   f.yarn = thread(.036); scene.add(f.yarn);
 });
 const bits = scraps(30, { at: [DZA[0], .3, DZA[1]], spread: [.8, .4], speed: 3, colors: [PAPER, YELLOW, PAPER, '#8f877b'] }); scene.add(bits);
