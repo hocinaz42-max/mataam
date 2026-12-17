@@ -230,6 +230,26 @@ async def chat(client, system: str, user: str, on_wait, max_tokens: int = 0) -> 
     return await gemini(client, [{"text": system + "\n\n---\n\n" + user}], on_wait)
 
 
+def explain_error(e: Exception) -> str:
+    """رسالة مفهومة للمستخدم + تفاصيل قصيرة تساعد على معرفة السبب."""
+    if isinstance(e, httpx.HTTPStatusError):
+        code, body = e.response.status_code, e.response.text
+        if "API_KEY_INVALID" in body or "API key not valid" in body:
+            hint = "مفتاح Gemini غير صحيح. أعد نسخه في Railway (GEMINI_API_KEY)."
+        elif code == 403:
+            hint = "Gemini رفض الطلب (صلاحية أو بلد غير مدعوم)."
+        elif code == 404:
+            hint = "نموذج Gemini غير موجود."
+        elif code == 400 and "location" in body.lower():
+            hint = "Gemini غير متاح من موقع السيرفر."
+        else:
+            hint = "خطأ من خدمة Gemini."
+        return f"{hint}\n\nالتفاصيل: {code} {body[:300]}"
+    if isinstance(e, RuntimeError) and "ffmpeg" in str(e):
+        return f"لم أستطع قراءة الملف. تأكد أنه صوت أو فيديو.\n\nالتفاصيل: {str(e)[:300]}"
+    return f"حاول مرة أخرى.\n\nالتفاصيل: {type(e).__name__}: {str(e)[:300]}"
+
+
 class Status:
     """رسالة واحدة تتحدّث لتُري المستخدم التقدّم."""
 
@@ -291,9 +311,9 @@ async def on_message(event):
         status = Status(await event.reply("⏳ جاري تحميل الملف..."))
         try:
             await process(event, status)
-        except Exception:
+        except Exception as e:
             log.exception("job failed")
-            await status.set("حدث خطأ ❌ تأكد أن الملف صوت أو فيديو وحاول مرة أخرى.")
+            await status.set("حدث خطأ ❌\n" + explain_error(e))
 
 
 async def process(event, status: Status):
@@ -373,8 +393,8 @@ async def process(event, status: Status):
 
 
 def main():
-    log.info("api_id=%s api_hash length=%s (should be 32) token has ':' = %s",
-             API_ID, len(API_HASH), ":" in BOT_TOKEN)
+    log.info("api_id=%s api_hash length=%s (should be 32) token has ':' = %s gemini key length=%s (about 39)",
+             API_ID, len(API_HASH), ":" in BOT_TOKEN, len(GEMINI_API_KEY))
     bot.start(bot_token=BOT_TOKEN)
     log.info("bot started")
     bot.run_until_disconnected()
