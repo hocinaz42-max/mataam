@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>لوحة القصة: البديل أو المقلّد؟</title>
+<style>
+@font-face{font-family:Cairo;font-weight:700;src:url(fonts/cairo-arabic-700-normal.woff2) format("woff2");}
+@font-face{font-family:Cairo;font-weight:800;src:url(fonts/cairo-arabic-800-normal.woff2) format("woff2");}
+@font-face{font-family:Cairo;font-weight:800;src:url(fonts/cairo-latin-800-normal.woff2) format("woff2");unicode-range:U+0000-00FF;}
+:root{--red:#B8312A;--cream:#F1E6D0;--paper:#FBF7EE;--navy:#14213D;--yellow:#F2C230;}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1080px;height:1920px;overflow:hidden;background:var(--paper)}
+body{font-family:Cairo,sans-serif;font-weight:800;color:var(--navy);direction:rtl}
+#stage{position:relative;width:1080px;height:1920px;overflow:hidden;background:var(--paper)}
+.shot{position:absolute;inset:0;display:none}
+.shot.on{display:block}
+/* texture layers */
+.halftone{position:absolute;inset:0;pointer-events:none;
+  background-image:radial-gradient(rgba(20,33,61,.13) 1.6px,transparent 2px);background-size:11px 11px;
+  -webkit-mask-image:radial-gradient(ellipse at 30% 20%,#000 0%,transparent 55%),radial-gradient(ellipse at 80% 90%,#000 0%,transparent 50%);mask-composite:add}
+.grain{position:absolute;inset:0;pointer-events:none;opacity:.35;mix-blend-mode:multiply}
+.vignette{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 55%,rgba(20,33,61,.32) 100%)}
+.fringe{position:absolute;inset:0;pointer-events:none;box-shadow:inset 6px 0 0 rgba(184,49,42,.25),inset -6px 0 0 rgba(0,160,200,.18),inset 0 6px 0 rgba(0,160,200,.12),inset 0 -6px 0 rgba(184,49,42,.18)}
+/* torn paper */
+.torn{position:absolute;filter:drop-shadow(0 10px 0 rgba(20,33,61,.18)) drop-shadow(0 3px 4px rgba(20,33,61,.25))}
+.torn > .p{width:100%;height:100%;display:flex;align-items:center;justify-content:center;text-align:center;line-height:1.05;white-space:nowrap}
+.chip{position:absolute;padding:14px 34px;font-size:44px;background:var(--yellow);color:var(--navy);transform:rotate(-3deg);box-shadow:0 6px 0 rgba(20,33,61,.2);white-space:nowrap}
+.marker{fill:none;stroke:var(--red);stroke-width:12;stroke-linecap:round}
+</style>
+</head>
+<body>
+<div id="stage">
+
+<!-- 1: the question -->
+<section class="shot" data-n="1">
+  <div class="torn" data-seed="11" style="right:70px;top:420px;width:900px;height:300px;transform:rotate(-2deg)"><div class="p" style="background:var(--red);color:var(--cream);font-size:200px">البديل</div></div>
+  <div class="torn" data-seed="12" style="right:110px;top:760px;width:860px;height:280px;transform:rotate(1.5deg)"><div class="p" style="background:var(--navy);color:var(--cream);font-size:170px">أو المقلّد؟</div></div>
+  <div class="chip" style="right:300px;top:1110px;font-size:64px">لا تخلط بينهما</div>
+  <svg style="position:absolute;right:300px;top:1290px;transform:rotate(-6deg)" width="120" height="200" viewBox="0 0 230 380" data-bottle="navy"></svg>
+  <svg style="position:absolute;right:660px;top:1290px;transform:rotate(6deg)" width="120" height="200" viewBox="0 0 230 380" data-bottle="red"></svg>
+  <div style="position:absolute;right:470px;top:1330px;font-size:110px;color:var(--red)">≠</div>
+</section>
+
+<!-- 2: two bottles -->
+<section class="shot" data-n="2">
+  <div class="torn" data-seed="21" style="right:90px;top:330px;width:900px;height:200px;transform:rotate(-1.5deg)"><div class="p" style="background:var(--navy);color:var(--cream);font-size:84px">رائحتان متشابهتان...</div></div>
+  <div class="torn" data-seed="22" style="right:90px;top:600px;width:430px;height:760px;transform:rotate(2deg)"><div class="p" style="background:var(--cream);flex-direction:column;gap:30px">
+    <svg width="230" height="380" viewBox="0 0 230 380" data-bottle="navy"></svg>
+    <div style="font-size:84px;color:var(--navy)">البديل</div></div></div>
+  <div class="torn" data-seed="23" style="right:560px;top:620px;width:430px;height:760px;transform:rotate(-2.5deg)"><div class="p" style="background:var(--cream);flex-direction:column;gap:30px">
+    <svg width="230" height="380" viewBox="0 0 230 380" data-bottle="red"></svg>
+    <div style="font-size:84px;color:var(--red)">المقلّد</div></div></div>
+  <div class="chip" style="right:420px;top:1290px;font-size:56px">لكنهما ليسا شيئاً واحداً</div>
+</section>
+
+<!-- 3: definition of dupe -->
+<section class="shot" data-n="3">
+  <div class="chip" style="right:110px;top:380px;font-size:70px">البديل</div>
+  <div class="torn" data-seed="31" style="right:80px;top:540px;width:920px;height:230px;transform:rotate(-1deg)"><div class="p" style="background:var(--navy);color:var(--cream);font-size:120px">عطر رائحته</div></div>
+  <div class="torn" data-seed="32" style="right:130px;top:810px;width:820px;height:230px;transform:rotate(1.5deg)"><div class="p" style="background:var(--red);color:var(--cream);font-size:130px">قريبة</div></div>
+  <div class="torn" data-seed="33" style="right:80px;top:1080px;width:920px;height:230px;transform:rotate(-1.5deg)"><div class="p" style="background:var(--cream);color:var(--navy);font-size:110px">من عطر مشهور</div></div>
+</section>
+
+<!-- 4: dupe checklist -->
+<section class="shot" data-n="4">
+  <div class="torn" data-seed="41" style="right:90px;top:340px;width:900px;height:190px;transform:rotate(-1.5deg)"><div class="p" style="background:var(--navy);color:var(--cream);font-size:96px">البديل...</div></div>
+  <div class="torn" data-seed="42" style="right:120px;top:600px;width:840px;height:220px;transform:rotate(1deg)"><div class="p" style="background:var(--cream);font-size:82px;justify-content:space-between;padding:0 60px"><span>له اسم خاص به</span><span class="ok">✓</span></div></div>
+  <div class="torn" data-seed="43" style="right:120px;top:860px;width:840px;height:220px;transform:rotate(-1deg)"><div class="p" style="background:var(--cream);font-size:82px;justify-content:space-between;padding:0 60px"><span>زجاجته مختلفة</span><span class="ok">✓</span></div></div>
+  <div class="torn" data-seed="44" style="right:120px;top:1120px;width:840px;height:220px;transform:rotate(1.2deg)"><div class="p" style="background:var(--cream);font-size:76px;justify-content:space-between;padding:0 60px"><span>يُباع على أنه بديل</span><span class="ok">✓</span></div></div>
+</section>
+
+<!-- 5: definition of fake -->
+<section class="shot" data-n="5">
+  <div class="chip" style="right:110px;top:380px;font-size:70px;background:var(--red);color:var(--cream)">المقلّد</div>
+  <div class="torn" data-seed="51" style="right:80px;top:540px;width:920px;height:230px;transform:rotate(1deg)"><div class="p" style="background:var(--navy);color:var(--cream);font-size:120px">ينسخ الاسم</div></div>
+  <div class="torn" data-seed="52" style="right:130px;top:810px;width:820px;height:230px;transform:rotate(-1.5deg)"><div class="p" style="background:var(--navy);color:var(--cream);font-size:120px">والزجاجة</div></div>
+  <div class="torn" data-seed="53" style="right:80px;top:1080px;width:920px;height:230px;transform:rotate(1.5deg)"><div class="p" style="background:var(--red);color:var(--cream);font-size:120px">والشعار</div></div>
+</section>
+
+<!-- 6: call-out -->
+<section class="shot" data-n="6">
+  <div class="torn" data-seed="61" style="right:90px;top:330px;width:900px;height:200px;transform:rotate(-1deg)"><div class="p" style="background:var(--navy);color:var(--cream);font-size:84px">انظر إلى الملصق</div></div>
+  <div class="torn" data-seed="62" style="right:240px;top:580px;width:600px;height:820px;transform:rotate(-2deg)"><div class="p" style="background:var(--cream)">
+    <svg width="380" height="640" viewBox="0 0 230 380" data-bottle="red" data-label="اسم الماركة"></svg></div></div>
+  <svg style="position:absolute;left:0;top:0" width="1080" height="1920">
+    <ellipse class="marker" cx="540" cy="1080" rx="205" ry="105" transform="rotate(-6 540 1080)"/>
+    <path class="marker" d="M720 1150 C 820 1240, 860 1260, 900 1330"/>
+  </svg>
+  <div class="chip" style="right:110px;top:1330px;font-size:64px;background:var(--red);color:var(--cream)">نفس الاسم = تزوير</div>
+</section>
+
+<!-- 7: comparison grid -->
+<section class="shot" data-n="7">
+  <div id="grid"></div>
+</section>
+
+<!-- 8: honest vs cheat -->
+<section class="shot" data-n="8">
+  <div class="torn" data-seed="81" style="right:80px;top:470px;width:920px;height:360px;transform:rotate(-2deg)"><div class="p" style="background:var(--navy);color:var(--cream);flex-direction:column;gap:6px"><span style="font-size:70px;color:var(--yellow)">البديل</span><span style="font-size:120px">صريح معك</span></div></div>
+  <div class="torn" data-seed="82" style="right:80px;top:910px;width:920px;height:360px;transform:rotate(1.5deg)"><div class="p" style="background:var(--red);color:var(--cream);flex-direction:column;gap:6px"><span style="font-size:70px;color:var(--yellow)">المقلّد</span><span style="font-size:120px">يغشّك</span></div></div>
+</section>
+
+<!-- 9: takeaway -->
+<section class="shot" data-n="9">
+  <div class="torn" data-seed="91" style="right:120px;top:440px;width:840px;height:200px;transform:rotate(1deg)"><div class="p" style="background:var(--cream);font-size:72px">قبل أن تشتري، اسأل:</div></div>
+  <div class="torn" data-seed="92" style="right:70px;top:690px;width:940px;height:330px;transform:rotate(-2deg)"><div class="p" style="background:var(--red);color:var(--cream);font-size:120px">بديل أم أصلي؟</div></div>
+  <div style="position:absolute;right:340px;top:1120px;width:400px;height:240px;border:6px dashed rgba(20,33,61,.45);display:flex;align-items:center;justify-content:center;font-size:42px;color:rgba(20,33,61,.6);transform:rotate(1deg)">شعار متجرك هنا</div>
+</section>
+
+<div class="halftone"></div>
+<svg class="grain" width="1080" height="1920"><filter id="g"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="3"/><feColorMatrix values="0 0 0 0 .08  0 0 0 0 .13  0 0 0 0 .24  0 0 0 .55 0"/></filter><rect width="100%" height="100%" filter="url(#g)"/></svg>
+<div class="vignette"></div>
+<div class="fringe"></div>
+</div>
+
+<script>
+// seeded random
+function rng(s){return function(){s=(s*16807)%2147483647;return (s-1)/2147483646;}}
+// torn edges
+document.querySelectorAll('.torn').forEach(el=>{
+  const r=rng(+el.dataset.seed||7), pts=[], n=34, d=1.6;
+  for(let i=0;i<=n;i++)pts.push(`${i/n*100}% ${r()*d}%`);
+  for(let i=0;i<=8;i++)pts.push(`${100-r()*0.8}% ${i/8*100}%`);
+  for(let i=n;i>=0;i--)pts.push(`${i/n*100}% ${100-r()*d}%`);
+  for(let i=8;i>=0;i--)pts.push(`${r()*0.8}% ${i/8*100}%`);
+  el.firstElementChild.style.clipPath=`polygon(${pts.join(',')})`;
+});
+// check marks
+document.querySelectorAll('.ok').forEach(e=>{e.style.cssText='width:110px;height:110px;border-radius:50%;background:var(--navy);color:var(--yellow);display:flex;align-items:center;justify-content:center;font-size:70px;font-family:DejaVu Sans'});
+// bottles
+document.querySelectorAll('svg[data-bottle]').forEach(s=>{
+  const c=s.dataset.bottle==='red'?'#B8312A':'#14213D', lab=s.dataset.label||'';
+  s.innerHTML=`<rect x="85" y="10" width="60" height="55" rx="6" fill="${c}"/>
+  <rect x="98" y="62" width="34" height="34" fill="${c}" opacity=".8"/>
+  <rect x="20" y="96" width="190" height="270" rx="26" fill="${c}"/>
+  <rect x="36" y="112" width="40" height="230" rx="14" fill="#fff" opacity=".18"/>
+  <g transform="translate(0,4)"><rect x="40" y="${lab?190:200}" width="150" height="${lab?110:90}" rx="6" fill="#F1E6D0"/>
+  ${lab?`<text x="115" y="255" text-anchor="middle" font-family="Cairo" font-weight="800" font-size="27" fill="#14213D">${lab}</text>`:`<rect x="62" y="230" width="106" height="12" rx="6" fill="${c}" opacity=".6"/><rect x="78" y="254" width="74" height="10" rx="5" fill="${c}" opacity=".4"/>`}</g>`;
+});
+// comparison grid (shot 7)
+(function(){
+  const rows=[['','البديل','المقلّد'],['الاسم','مختلف','منسوخ'],['الزجاجة','مختلفة','منسوخة'],['القانون','مسموح غالباً','ممنوع'],['مع الزبون','صريح','غشّ']];
+  const g=document.getElementById('grid'); let seed=700;
+  rows.forEach((row,ri)=>row.forEach((txt,ci)=>{
+    if(!txt)return;
+    const w=300,h=190,gap=24,top=380+ri*(h+gap), right=60+ci*(w+gap);
+    const head=ri===0, lab=ci===0;
+    const bg=head?(ci===1?'var(--navy)':'var(--red)'):lab?'var(--yellow)':'var(--cream)';
+    const fg=head?'var(--cream)':ci===2&&!lab?'var(--red)':'var(--navy)';
+    const d=document.createElement('div');d.className='torn';d.dataset.seed=++seed;
+    d.style.cssText=`right:${right}px;top:${top}px;width:${w}px;height:${h}px;transform:rotate(${((ri+ci)%2?1:-1)*0.8}deg)`;
+    d.innerHTML=`<div class="p" style="background:${bg};color:${fg};font-size:${txt.length>8?50:62}px">${txt}</div>`;
+    g.appendChild(d);
+  }));
+  g.querySelectorAll('.torn').forEach(el=>{const r=rng(+el.dataset.seed),p=[];for(let i=0;i<=20;i++)p.push(`${i*5}% ${r()*2.5}%`);p.push('100% 50%');for(let i=20;i>=0;i--)p.push(`${i*5}% ${100-r()*2.5}%`);p.push('0% 50%');el.firstElementChild.style.clipPath=`polygon(${p.join(',')})`;});
+})();
+// show one shot
+const n=new URLSearchParams(location.search).get('shot')||'1';
+document.querySelector(`.shot[data-n="${n}"]`).classList.add('on');
+</script>
+</body>
+</html>
