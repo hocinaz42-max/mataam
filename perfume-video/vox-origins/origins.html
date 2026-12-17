@@ -404,15 +404,15 @@ const FROM = [                                     // name, lat, lon, label offs
   { name: 'الإمارات', lat: 24.6, lon: 54.6, off: [0, .55], t0: 1.15 },
   { name: 'الهند', lat: 21.0, lon: 78.0, off: [0, -.6], t0: 1.45 },
 ];
-const P = (la, lo) => map.at(la, lo), G = (x, z) => map.y(x, z);
-const H = P(HOME.lat, HOME.lon), pinH = pin(); pinH.position.set(H[0], G(H[0], H[1]), H[1]); scene.add(pinH);
+const MP = (la, lo) => map.at(la, lo), GY = (x, z) => map.y(x, z);
+const DZA = MP(HOME.lat, HOME.lon), pinH = pin(); pinH.position.set(DZA[0], GY(DZA[0], DZA[1]), DZA[1]); scene.add(pinH);
 const tagH = flat(strip(HOME.name, { size: .36, bg: YELLOW, seed: 4 })); scene.add(tagH);
 FROM.forEach((f, i) => {
-  f.at = P(f.lat, f.lon); f.pin = pin(INK); f.pin.position.set(f.at[0], G(f.at[0], f.at[1]), f.at[1]); scene.add(f.pin);
+  f.at = MP(f.lat, f.lon); f.pin = pin(INK); f.pin.position.set(f.at[0], GY(f.at[0], f.at[1]), f.at[1]); scene.add(f.pin);
   f.tag = flat(strip(f.name, { size: .26, seed: 10 + i })); scene.add(f.tag);
   f.yarn = thread(.036); scene.add(f.yarn);
 });
-const bits = scraps(30, { at: [H[0], .3, H[1]], spread: [.8, .4], speed: 3, colors: [PAPER, YELLOW, PAPER, '#8f877b'] }); scene.add(bits);
+const bits = scraps(30, { at: [DZA[0], .3, DZA[1]], spread: [.8, .4], speed: 3, colors: [PAPER, YELLOW, PAPER, '#8f877b'] }); scene.add(bits);
 
 // the headline card stands up at the top of the map
 const card = headline(SPEC.title, { width: 4.6, highlight: SPEC.highlight }), cardUp = popup(card, { x: -.2, z: -2.75, lean: .46 });
@@ -424,15 +424,15 @@ function draw(t) {
   FROM.forEach((f, i) => {
     const on = s >= f.t0, k = on ? poses([.0, .25, .6, .95, 1.08, 1], t, f.t0) : 0;
     f.pin.visible = on; f.pin.scale.setScalar(Math.max(.01, k)); f.tag.visible = on;
-    f.tag.position.set(f.at[0] + f.off[0], G(f.at[0] + f.off[0], f.at[1] + f.off[1]) + .03, f.at[1] + f.off[1]); f.tag.rotation.y = (i % 2 ? .05 : -.05) + jitter(30 + i, t, .004);
+    f.tag.position.set(f.at[0] + f.off[0], GY(f.at[0] + f.off[0], f.at[1] + f.off[1]) + .03, f.at[1] + f.off[1]); f.tag.rotation.y = (i % 2 ? .05 : -.05) + jitter(30 + i, t, .004);
     const u = clamp((s - f.t0 - .08) / 1.15); f.yarn.visible = u > 0; if (u <= 0) return;
-    const pts = [], n = 90, [ax, az] = f.at, dx = H[0] - ax, dz = H[1] - az, L = Math.hypot(dx, dz), nx = -dz / L, nz = dx / L, bend = (i % 2 ? .35 : -.35) * Math.min(1, L / 4);
-    for (let j = 0; j <= n; j++) { const q = u * j / n, sb = Math.sin(Math.PI * q), x = ax + dx * q + nx * bend * sb, z = az + dz * q + nz * bend * sb; pts.push([x, G(x, z) + .05 + .10 * sb, z]); }
+    const pts = [], n = 90, [ax, az] = f.at, dx = DZA[0] - ax, dz = DZA[1] - az, L = Math.hypot(dx, dz), nx = -dz / L, nz = dx / L, bend = (i % 2 ? .35 : -.35) * Math.min(1, L / 4);
+    for (let j = 0; j <= n; j++) { const q = u * j / n, sb = Math.sin(Math.PI * q), x = ax + dx * q + nx * bend * sb, z = az + dz * q + nz * bend * sb; pts.push([x, GY(x, z) + .05 + .10 * sb, z]); }
     f.yarn.lay(pts, 0);
   });
   const arrived = clamp((s - 2.55) * 4); pinH.scale.setScalar(1 + .25 * poses([.0, .6, .3, .1, 0], t, 2.55) * (s >= 2.55 ? 1 : 0));
-  tagH.position.set(H[0] - .1, G(H[0] - .1, H[1] + .62) + .05 + (1 - arrived) * .4, H[1] + .62); tagH.rotation.y = -.04 + jitter(50, t, .004); tagH.visible = s >= 2.4;
-  bits.fly(s < 2.55 ? 0 : s - 2.55 + .04, G);
+  tagH.position.set(DZA[0] - .1, GY(DZA[0] - .1, DZA[1] + .62) + .05 + (1 - arrived) * .4, DZA[1] + .62); tagH.rotation.y = -.04 + jitter(50, t, .004); tagH.visible = s >= 2.4;
+  bits.fly(s < 2.55 ? 0 : s - 2.55 + .04, GY);
 
   const kc = poses([.30, .78, 1.10, .96, 1.02, 1], t, T_CARD); cardUp.open(s < T_CARD - .01 ? 0 : kc + jitter(61, t, .004)); card.rotation.z = .015 + jitter(62, t, .003);
   const ink = poses([.16, .52, .86, 1], t, T_INK) * (s >= T_INK - .01 ? 1 : 0), leave = Math.max(0, s - onTwos(T_INK) - .3), come = clamp((onTwos(T_INK) - s) * 4, 0, 1);
