@@ -18,7 +18,10 @@ import numpy as np
 import soundfile as sf
 import gradio as gr
 
-BASE = os.path.dirname(os.path.abspath(__file__))
+import tempfile
+
+# مكان حفظ الأصوات والنتائج (في Colab نجعله داخل Google Drive حتى لا تضيع)
+BASE = os.environ.get("VOICE_STUDIO_DIR") or os.path.dirname(os.path.abspath(__file__))
 VOICES_DIR = os.path.join(BASE, "voices")    # الأصوات المحفوظة
 OUTPUT_DIR = os.path.join(BASE, "outputs")   # الملفات الصوتية الناتجة
 os.makedirs(VOICES_DIR, exist_ok=True)
@@ -106,7 +109,7 @@ def clean_sample(src):
     if seconds < 4:
         raise gr.Error(f"الكلام في المقطع {seconds:.0f} ثوانٍ فقط. سجّل 10 ثوانٍ على الأقل.")
     wav = wav / (np.max(np.abs(wav)) + 1e-9) * 0.9
-    dst = os.path.join(OUTPUT_DIR, "_sample_%d.wav" % int(time.time() * 1000))
+    dst = os.path.join(tempfile.gettempdir(), "sample_%d.wav" % int(time.time() * 1000))
     sf.write(dst, wav.astype(np.float32), sr)
     return dst, seconds
 
