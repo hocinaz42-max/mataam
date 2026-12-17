@@ -405,8 +405,8 @@ function tag(text, { size = .3, bg = PAPER, fg = INK, seed = 1 } = {}) {
 }
 const HOME = { name: 'الجزائر', lat: 36.75, lon: 3.06 };
 const FROM = [                                     // name, lat, lon, label offset [x, z], start time
-  { name: 'فرنسا', lat: 43.66, lon: 6.92, off: [-.95, .25], t0: .25 },
-  { name: 'سويسرا', lat: 47.1, lon: 8.3, off: [.15, -.55], t0: .55 },
+  { name: 'فرنسا', lat: 43.66, lon: 6.92, off: [-.55, -.5], t0: .25 },
+  { name: 'سويسرا', lat: 47.1, lon: 8.3, off: [.75, -.35], t0: .55 },
   { name: 'تركيا', lat: 40.2, lon: 32.9, off: [0, -.55], t0: .85 },
   { name: 'الإمارات', lat: 24.6, lon: 54.6, off: [0, .55], t0: 1.15 },
   { name: 'الهند', lat: 21.0, lon: 78.0, off: [0, -.6], t0: 1.45 },
@@ -426,19 +426,21 @@ const card = headline(SPEC.title, { width: 5.6, highlight: SPEC.highlight }), ca
 card.position.y = .25 + card.userData.height / 2; scene.add(cardUp);
 const pen = markerCut(2.5), penG = new THREE.Group(); pen.position.x = 1.18; penG.add(pen); card.add(penG);
 
+// a label lies on the highest point of the folded paper under it, so no crease pokes through
+const lift = (x, z, r = .65) => { let m = -9; for (let i = -4; i <= 4; i++) for (let j = -1; j <= 1; j++) m = Math.max(m, GY(x + i * r / 4, z + j * .12)); return m + .05; };
 function draw(t) {
   const s = onTwos(t);
   FROM.forEach((f, i) => {
     const on = s >= f.t0, k = on ? poses([.0, .25, .6, .95, 1.08, 1], t, f.t0) : 0;
     f.pin.visible = on; f.pin.scale.setScalar(Math.max(.01, k)); f.tag.visible = on;
-    f.tag.position.set(f.at[0] + f.off[0], GY(f.at[0] + f.off[0], f.at[1] + f.off[1]) + .03, f.at[1] + f.off[1]); f.tag.rotation.y = (i % 2 ? .05 : -.05) + jitter(30 + i, t, .004);
+    f.tag.position.set(f.at[0] + f.off[0], lift(f.at[0] + f.off[0], f.at[1] + f.off[1]), f.at[1] + f.off[1]); f.tag.rotation.y = (i % 2 ? .05 : -.05) + jitter(30 + i, t, .004);
     const u = clamp((s - f.t0 - .08) / 1.15); f.yarn.visible = u > 0; if (u <= 0) return;
     const pts = [], n = 90, [ax, az] = f.at, dx = DZA[0] - ax, dz = DZA[1] - az, L = Math.hypot(dx, dz), nx = -dz / L, nz = dx / L, bend = (i % 2 ? .35 : -.35) * Math.min(1, L / 4);
     for (let j = 0; j <= n; j++) { const q = u * j / n, sb = Math.sin(Math.PI * q), x = ax + dx * q + nx * bend * sb, z = az + dz * q + nz * bend * sb; pts.push([x, GY(x, z) + .05 + .10 * sb, z]); }
     f.yarn.lay(pts, 0);
   });
   const arrived = clamp((s - 2.55) * 4); pinH.scale.setScalar(1 + .25 * poses([.0, .6, .3, .1, 0], t, 2.55) * (s >= 2.55 ? 1 : 0));
-  tagH.position.set(DZA[0] - .1, GY(DZA[0] - .1, DZA[1] + .62) + .05 + (1 - arrived) * .4, DZA[1] + .62); tagH.rotation.y = -.04 + jitter(50, t, .004); tagH.visible = s >= 2.4;
+  tagH.position.set(DZA[0] + .45, lift(DZA[0] + .45, DZA[1] + .72, .8) + (1 - arrived) * .4, DZA[1] + .72); tagH.rotation.y = -.04 + jitter(50, t, .004); tagH.visible = s >= 2.4;
   bits.fly(s < 2.55 ? 0 : s - 2.55 + .04, GY);
 
   const kc = poses([.30, .78, 1.10, .96, 1.02, 1], t, T_CARD); cardUp.open(s < T_CARD - .01 ? 0 : kc + jitter(61, t, .004)); card.rotation.z = .015 + jitter(62, t, .003);
@@ -446,7 +448,7 @@ function draw(t) {
   card.userData.swipe(ink); const [tx, ty] = card.userData.tip(ink); penG.visible = !!SPEC.highlight && s >= T_INK - .18 && leave < .5; penG.position.set(tx + come * 1.6 + leave * 7, ty - come * 1.2 - leave * 5 + jitter(63, t, .02), .10 + come * .3 + leave); penG.rotation.z = -.62 + jitter(64, t, .03);
 
   const k = smooth(0, 2.6, t), up = smooth(2.6, 3.3, t);
-  const tgt = { x: lerp(-1.4, .1, k), y: 0, z: lerp(-.2, -.5, k) - up * .4 };
+  const tgt = { x: lerp(-1.4, -.15, k), y: 0, z: lerp(-.2, -.5, k) - up * .4 };
   aim({ ...tgt, dist: lerp(21, 27.5, k) - up * .6, el: lerp(62, 57, k), az: lerp(-5, -1, k), fov: 38 });
   moveLamp(key, tgt.x, tgt.z, 12); moveLamp(sky, tgt.x, tgt.z, 12);
   develop(t, new V3(tgt.x, .2, tgt.z), .5);
