@@ -33,6 +33,7 @@ LANGS = {
     "الألمانية": "de",
 }
 DEFAULT_VOICE = "الصوت الافتراضي (بدون استنساخ)"
+MAX_SAMPLE_SECONDS = 180  # أطول مقطع استنساخ مقبول (3 دقائق)
 MAX_CHARS = 220          # طول كل جزء يُرسل للنموذج دفعة واحدة
 PAUSE_SECONDS = 0.30     # سكتة قصيرة بين الجمل
 
@@ -81,6 +82,35 @@ def split_text(text):
     return chunks
 
 
+def clean_sample(src):
+    """تنظيف مقطع الاستنساخ مهما كان طوله:
+    - يحذف السكتات والفراغات بين الكلام
+    - يوحّد مستوى الصوت
+    - يقبل حتى 3 دقائق: كل المقطع يُستعمل لبصمة الصوت، وأوله لنبرة الكلام
+    """
+    import librosa
+
+    wav, sr = librosa.load(src, sr=24000, mono=True)
+    if wav.size == 0:
+        raise gr.Error("المقطع الصوتي فارغ.")
+    pieces = [wav[a:b] for a, b in librosa.effects.split(wav, top_db=35)
+              if (b - a) > sr * 0.15]                  # تجاهل الأصوات القصيرة جداً (نقرات)
+    if not pieces:
+        raise gr.Error("لم أجد كلاماً واضحاً في المقطع.")
+    gap = np.zeros(int(sr * 0.12), dtype=np.float32)
+    out = []
+    for p in pieces:
+        out += [p, gap]
+    wav = np.concatenate(out)[: sr * MAX_SAMPLE_SECONDS]
+    seconds = len(wav) / sr
+    if seconds < 4:
+        raise gr.Error(f"الكلام في المقطع {seconds:.0f} ثوانٍ فقط. سجّل 10 ثوانٍ على الأقل.")
+    wav = wav / (np.max(np.abs(wav)) + 1e-9) * 0.9
+    dst = os.path.join(OUTPUT_DIR, "_sample_%d.wav" % int(time.time() * 1000))
+    sf.write(dst, wav.astype(np.float32), sr)
+    return dst, seconds
+
+
 def list_voices():
     names = sorted(
         os.path.splitext(f)[0]
@@ -106,12 +136,12 @@ def save_voice(sample, name):
     if not name:
         raise gr.Error("اكتب اسماً للصوت.")
     name = re.sub(r'[\\/:*?"<>|]', "", name)
-    ext = os.path.splitext(sample)[1] or ".wav"
+    cleaned, seconds = clean_sample(sample)
     for f in os.listdir(VOICES_DIR):                  # استبدال صوت بنفس الاسم
         if os.path.splitext(f)[0] == name:
             os.remove(os.path.join(VOICES_DIR, f))
-    shutil.copy(sample, os.path.join(VOICES_DIR, name + ext))
-    gr.Info(f"تم حفظ الصوت «{name}» ✅")
+    shutil.move(cleaned, os.path.join(VOICES_DIR, name + ".wav"))
+    gr.Info(f"تم حفظ الصوت «{name}» ✅ ({seconds:.0f} ثانية من الكلام الصافي)")
     return gr.update(choices=list_voices(), value=name)
 
 
@@ -129,7 +159,7 @@ def generate(text, lang_name, voice_name, sample, emotion, pace, progress=gr.Pro
         raise gr.Error("اكتب النص الذي تريد تحويله إلى صوت.")
 
     # الأولوية: المقطع المرفوع الآن، ثم الصوت المحفوظ، ثم الصوت الافتراضي
-    ref = sample or voice_path(voice_name)
+    ref = clean_sample(sample)[0] if sample else voice_path(voice_name)
     lang = LANGS.get(lang_name, "ar")
     chunks = split_text(text)
 
@@ -180,7 +210,8 @@ def build_ui():
         gr.Markdown(
             "# 🎙️ استوديو الصوت المجاني\n"
             "اكتب النص ← اختر الصوت ← اضغط **توليد الصوت**. "
-            "لاستنساخ صوت: ارفع أو سجّل مقطعاً واضحاً من **5 إلى 15 ثانية** بدون موسيقى.",
+            "لاستنساخ صوت: ارفع أو سجّل مقطعاً واضحاً بدون موسيقى، **من 10 ثوانٍ إلى 3 دقائق** "
+            "(كلما كان أطول وأوضح كان الاستنساخ أفضل). طول الصوت الناتج غير محدود.",
             elem_id="title",
         )
         with gr.Row():
@@ -206,13 +237,15 @@ def build_ui():
                 del_btn = gr.Button("🗑️ حذف الصوت المختار", size="sm")
                 gr.Markdown("### ➕ صوت جديد (استنساخ)")
                 sample = gr.Audio(
-                    label="ارفع مقطعاً أو سجّل صوتك (5–15 ثانية)",
+                    label="ارفع مقطعاً أو سجّل صوتك (من 10 ثوانٍ إلى 3 دقائق)",
                     sources=["upload", "microphone"],
                     type="filepath",
                 )
                 name = gr.Textbox(label="اسم الصوت للحفظ", placeholder="مثال: صوتي")
                 save_btn = gr.Button("💾 حفظ هذا الصوت")
                 gr.Markdown(
+                    "💡 البرنامج يحذف السكتات تلقائياً. ابدأ المقطع بأوضح كلامك، "
+                    "لأن أول 10 ثوانٍ تحدد طريقة النطق.\n\n"
                     "⚠️ استنسخ صوتك أنت فقط، أو صوت شخص أذن لك بذلك."
                 )
 
