@@ -2,3 +2,4 @@ kit/node_modules/
 kit/.venv/
 kit/models/
 kit/vendor/
+__pycache__/
