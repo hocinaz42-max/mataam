@@ -1,0 +1,1 @@
+{ "name": "motion-director-render", "private": true, "type": "module", "dependencies": { "gsap": "^3.12.5" } }
