@@ -88,7 +88,7 @@ def render(work, out):
     if out.exists():
         out.unlink()
     print(f'rendering {out.name} ...', flush=True)
-    r = hyperframes('render', work, '-o', out, '--fps', FPS, '-q', 'high')
+    r = hyperframes('render', work, '-o', out, '--fps', os.environ.get('ANIM_FPS', FPS), '-q', os.environ.get('ANIM_QUALITY', 'high'))
     if not out.exists():
         sys.exit(f'render failed:\n{r.stdout[-3000:]}\n{r.stderr[-3000:]}')
     print('\n'.join(l.strip() for l in r.stdout.splitlines() if 'rendered in' in l))
