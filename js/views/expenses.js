@@ -186,6 +186,11 @@ export async function renderExpenseForm(view, idArg) {
   ]);
   const fmap = { ...(setg.exp_freq || {}) };
   const smap = { ...(setg.exp_freq_sup || {}) };
+  // موردون لهم خانة واحدة في الشهر: كل مبلغ جديد يُجمع عليها
+  const amap = { ...(setg.exp_accum_sup || {}) };
+  const accOn = () => !!(st.supplier.trim() && amap[supKey(st.supplier)]);
+  const monthCache = {};
+  let accTarget = null;
   const curFreq = () => (st.supplier.trim() && smap[supKey(st.supplier)]) || (st.category ? freqOf(fmap, st.category) : null);
   if (!isNew && !existing) { go('#/expenses'); return; }
 
@@ -255,6 +260,12 @@ export async function renderExpenseForm(view, idArg) {
       </div>
     </section>
 
+    <section class="card" id="accCard" hidden>
+      <label class="chk-line"><input type="checkbox" id="acc"> 📥 ${t('accumCheck')}</label>
+      <p class="muted small">${t('accumHint')}</p>
+      <div id="accInfo"></div>
+    </section>
+
     <section class="card" id="amountCard"></section>
 
     <section class="card totals red" id="expTotals"></section>
@@ -286,7 +297,7 @@ export async function renderExpenseForm(view, idArg) {
 
     <section class="card">
       <h3>📝 ${t('note')}</h3>
-      <textarea id="note" rows="2" maxlength="500">${esc(st.note)}</textarea>
+      <textarea id="note" rows="2" maxlength="2000">${esc(st.note)}</textarea>
     </section>
 
     ${existing ? `<button class="btn danger wide" id="del">🗑️ ${t('deleteExpense')}</button>` : ''}
@@ -351,7 +362,41 @@ export async function renderExpenseForm(view, idArg) {
       ${Object.entries(c.byRate).filter(([r]) => Number(r) > 0).map(([r, v]) =>
         `<div class="line"><span>TVA ${fmtPct(r)}</span><span>${fmtMoney(v.tva)}</span></div>`).join('')}
       <div class="line net"><span>${t('expTva')}</span><b>${fmtMoney(c.tva)}</b></div>`;
+    drawAccInfo();
   }
+
+  // ---------- خانة شهرية تراكمية ----------
+  async function findAccTarget() {
+    accTarget = null;
+    if (!isNew || !accOn()) return;
+    const ym = st.day.slice(0, 7);
+    monthCache[ym] ||= db.listExpenses(...monthRange(ym));
+    const rows = await monthCache[ym];
+    const k = supKey(st.supplier);
+    accTarget = rows.filter(r => supKey(r.supplier) === k && !(r.invoice_no || '').startsWith('auto:'))
+      .sort((a, b) => b.id - a.id)[0] || null;
+  }
+  function drawAccInfo() {
+    const box = $('#accInfo'); if (!box) return;
+    if (!isNew || !accOn()) { box.innerHTML = ''; return; }
+    if (!accTarget) { box.innerHTML = `<div class="status todo"><small>🆕 ${esc(t('accumFirst'))}</small></div>`; return; }
+    const before = computeExpense(accTarget).ttc;
+    const add = computeExpense(st).ttc;
+    box.innerHTML = `<div class="status done"><small>📥 ${esc(t('accumNow'))} <b>${fmtMoney(before)}</b><br>
+      ➕ ${esc(t('accumAfter'))} <b>${fmtMoney(before + add)}</b></small></div>`;
+  }
+  async function refreshAcc() {
+    const card = $('#accCard');
+    card.hidden = !st.supplier.trim();
+    $('#acc').checked = accOn();
+    await findAccTarget(); drawAccInfo();
+  }
+  $('#acc').onchange = async e => {
+    const k = supKey(st.supplier); if (!k) return;
+    if (e.target.checked) amap[k] = true; else delete amap[k];
+    await refreshAcc();
+    try { await db.saveSettings({ exp_accum_sup: amap }); toast(t('saved')); } catch (err) { console.error(err); toast(t('saveError'), 'err'); }
+  };
 
   // ---------- الصنف والمورد ----------
   function drawFreq() {
@@ -377,7 +422,7 @@ export async function renderExpenseForm(view, idArg) {
 
   const sup = $('#supplier');
   sup.oninput = () => {
-    st.supplier = sup.value; setDirty(); drawFreq();
+    st.supplier = sup.value; setDirty(); drawFreq(); refreshAcc();
     const m = supMemory[sup.value.trim().toLowerCase()];
     if (m && isNew) {
       if (m.category) { rateTouched = false; pickCategory(m.category); }
@@ -385,7 +430,7 @@ export async function renderExpenseForm(view, idArg) {
       if (m.payment) setPayment(m.payment);
     }
   };
-  $('#day').onchange = e => { st.day = e.target.value || st.day; setDirty(); };
+  $('#day').onchange = e => { st.day = e.target.value || st.day; setDirty(); refreshAcc(); };
   $('#invoice').oninput = e => { st.invoice_no = e.target.value; setDirty(); };
   $('#note').oninput = e => { st.note = e.target.value; setDirty(); };
 
@@ -423,13 +468,30 @@ export async function renderExpenseForm(view, idArg) {
     try {
       let photo_path = removePhoto ? null : st.photo_path;
       if (pendingPhoto) photo_path = await db.uploadPhoto(`expenses/${st.day.slice(0, 7)}`, pendingPhoto);
-      const row = {
+      let row = {
         ...(st.id ? { id: st.id } : {}),
         day: st.day, category: st.category,
         supplier: st.supplier.trim() || null, invoice_no: st.invoice_no.trim() || null,
         ...Object.fromEntries(EXP_RATES.map(x => [x.k, st[x.k]])),
         payment: st.payment, note: st.note.trim() || null, photo_path,
       };
+      // خانة تراكمية: نجمع المبلغ على خانة هذا الشهر بدل سطر جديد
+      if (isNew && accOn()) {
+        monthCache[st.day.slice(0, 7)] = null; await findAccTarget();
+        const tg = accTarget && await db.getExpense(accTarget.id);
+        if (tg) {
+          const dm = d => d.slice(8) + '/' + d.slice(5, 7);
+          const hist = /^\d\d\/\d\d: /m.test(tg.note || '') ? [] : [`${dm(tg.day)}: ${amountStr(computeExpense(tg).ttc)} €`];
+          row = {
+            id: tg.id, day: tg.day > st.day ? tg.day : st.day, category: tg.category, supplier: tg.supplier,
+            invoice_no: tg.invoice_no || row.invoice_no,
+            ...Object.fromEntries(EXP_RATES.map(x => [x.k, Math.round(((Number(tg[x.k]) || 0) + st[x.k]) * 100) / 100])),
+            payment: tg.payment,
+            note: [tg.note, ...hist, `${dm(st.day)}: ${amountStr(computeExpense(st).ttc)} €`, st.note.trim()].filter(Boolean).join('\n'),
+            photo_path: pendingPhoto ? photo_path : tg.photo_path,
+          };
+        }
+      }
       await db.saveExpense(row);
       const recBox = $('#rec');
       if (recBox && recBox.checked) {
@@ -457,7 +519,7 @@ export async function renderExpenseForm(view, idArg) {
   };
 
   drawAmount(); drawFreq();
-  drawTotals();
+  drawTotals(); refreshAcc();
   drawPhoto();
   return () => { guard.dirty = false; };
 }
