@@ -81,7 +81,7 @@ export async function renderSales(view, dayArg) {
       <button class="btn big ocr" id="ocrBtn" type="button" hidden>🤖 ${t('ocrRead')}</button>
       <p class="ocr-warn" id="ocrWarn" hidden></p>
       <p class="muted small" id="ocrLines" dir="auto" hidden></p>
-      <div id="keyBox" class="key-box" ${settings.gemini_key || settings.groq_key ? 'hidden' : ''}>
+      <div id="keyBox" class="key-box" ${settings.gemini_key ? 'hidden' : ''}>
         <p>🔑 ${t('ocrPasteKey')}</p>
         <div class="row">
           <input id="keyIn" type="text" autocomplete="off" dir="ltr" placeholder="AIza...">
@@ -173,7 +173,7 @@ export async function renderSales(view, dayArg) {
   let ocrBusy = false;
   async function runOcr(auto = false) {
     if (ocrBusy) return;
-    if (!settings.gemini_key && !settings.groq_key) {
+    if (!settings.gemini_key) {
       if (!auto) { toast(t('ocrNoKey'), 'err'); $('#keyIn').focus(); }
       return;
     }
@@ -184,7 +184,7 @@ export async function renderSales(view, dayArg) {
       let blob = ocrPhoto || pendingPhoto;
       if (!blob && state.photo_path) blob = await (await fetch(await db.photoUrl(state.photo_path))).blob();
       if (!blob) return;
-      const { amounts, total, count, lines } = await readSheet(blob, { gemini: settings.gemini_key, groq: settings.groq_key });
+      const { amounts, total, count, lines } = await readSheet(blob, settings.gemini_key);
       const seen = $('#ocrLines');
       seen.textContent = lines?.length ? `📄 ${t('ocrSeen')} ${lines.join(' · ')}` : '';
       seen.hidden = !lines?.length;

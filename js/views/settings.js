@@ -39,10 +39,6 @@ export async function renderSettings(view) {
         <input name="gemini_key" type="password" autocomplete="off" dir="ltr" value="${esc(s.gemini_key || '')}" placeholder="AIza...">
       </label>
       <p class="muted small">${t('geminiHint')}</p>
-      <label>🛟 ${t('groqKey')} ${s.groq_key ? `<small>${t('geminiOn')}</small>` : ''}
-        <input name="groq_key" type="password" autocomplete="off" dir="ltr" value="${esc(s.groq_key || '')}" placeholder="gsk_...">
-      </label>
-      <p class="muted small">${t('groqHint')}</p>
       <button class="btn" type="submit">💾 ${t('save')}</button>
     </form>
 
@@ -62,7 +58,7 @@ export async function renderSettings(view) {
       <button class="btn danger" id="logout">🚪 ${t('logout')}</button>
     </section>
 
-    <p class="muted small center">v40 · ${mode === 'demo' ? 'demo' : 'online'}</p>
+    <p class="muted small center">v39 · ${mode === 'demo' ? 'demo' : 'online'}</p>
   `;
 
   $('#sf').onsubmit = async e => {
@@ -85,9 +81,8 @@ export async function renderSettings(view) {
   };
   $('#gf').onsubmit = async e => {
     e.preventDefault();
-    const fd = new FormData(e.target);
-    const k = fd.get('gemini_key').trim(), g = fd.get('groq_key').trim();
-    try { await db.saveSettings({ gemini_key: k || null, groq_key: g || null }); toast(t('geminiSaved')); }
+    const k = new FormData(e.target).get('gemini_key').trim();
+    try { await db.saveSettings({ gemini_key: k || null }); toast(t('geminiSaved')); }
     catch (err) { console.error(err); toast(t('saveError'), 'err'); }
   };
   await drawCategories();
