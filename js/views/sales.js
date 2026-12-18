@@ -27,6 +27,7 @@ export async function renderSales(view, dayArg) {
     ...(existing || {}),
   };
   let pendingPhoto = null;   // Blob ينتظر الرفع
+  let ocrPhoto = null;       // نسخة أوضح وأكبر من الصورة للقراءة فقط (لا تُرفع)
   let removePhoto = false;
 
   view.innerHTML = `
@@ -159,6 +160,7 @@ export async function renderSales(view, dayArg) {
     const f = e.target.files[0];
     if (!f) return;
     pendingPhoto = await compressImage(f);
+    ocrPhoto = await compressImage(f, 2600, 0.92).catch(() => null);
     removePhoto = false;
     e.target.value = '';
     await drawPhoto(); setDirty();
@@ -178,7 +180,7 @@ export async function renderSales(view, dayArg) {
     try {
       ocrBusy = true; btn.disabled = true;
       btn.textContent = `⏳ ${t('ocrReading')}`;
-      let blob = pendingPhoto;
+      let blob = ocrPhoto || pendingPhoto;
       if (!blob && state.photo_path) blob = await (await fetch(await db.photoUrl(state.photo_path))).blob();
       if (!blob) return;
       const { amounts, total, count } = await readSheet(blob, settings.gemini_key);
@@ -222,7 +224,7 @@ export async function renderSales(view, dayArg) {
       runOcr();
     } catch (err) { console.error(err); toast(t('saveError'), 'err'); }
   };
-  $('#photoDel').onclick = () => { pendingPhoto = null; removePhoto = true; drawPhoto(); setDirty(); };
+  $('#photoDel').onclick = () => { pendingPhoto = null; ocrPhoto = null; removePhoto = true; drawPhoto(); setDirty(); };
 
   $('#prev').onclick = () => go(`#/sales/${addDays(day, -1)}`);
   $('#next').onclick = () => go(`#/sales/${addDays(day, 1)}`);
