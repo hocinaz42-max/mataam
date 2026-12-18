@@ -11,6 +11,7 @@ const RATE_LABEL = r => fmtPct(r);
 const mondayOf = d => addDays(d, -((new Date(d + 'T12:00:00').getDay() + 6) % 7));
 
 let supFilter = '';
+let forceEditId = null;   // لتصحيح مجموع خانة تراكمية بدل الإضافة عليها
 
 // ---------- مصاريف متكررة أسبوعياً (تُنشأ تلقائياً عند فتح الصفحة) ----------
 let recRun = null;
@@ -219,6 +220,13 @@ export async function renderExpenseForm(view, idArg) {
   let split = usedRates.length > 1;
   let rate = usedRates[0]?.r ?? 20;
   let amount = usedRates[0] ? st[usedRates[0].k] : 0;
+  // فتح خانة تراكمية قديمة = إضافة مبلغ جديد عليها (وليس استبدالها)
+  const addMode = !isNew && accOn() && forceEditId !== existing.id && !(existing.invoice_no || '').startsWith('auto:');
+  forceEditId = null;
+  if (addMode) {
+    split = false; amount = 0; st.day = isoDay(); st.note = '';
+    for (const { k } of EXP_RATES) st[k] = 0;
+  }
   let rateTouched = !isNew;
   let payTouched = !isNew;
   const CASH_CATS = ['cleaning'];   // أصناف تُدفع عادةً نقداً
@@ -229,7 +237,7 @@ export async function renderExpenseForm(view, idArg) {
   view.innerHTML = `
     <header class="form-head">
       <a class="round" href="#/expenses/${backArg()}">${document.dir === 'rtl' ? '→' : '←'}</a>
-      <h2>${isNew ? '🧾 ' + t('newExpense') : '✏️ ' + t('editExpense')}</h2>
+      <h2>${isNew ? '🧾 ' + t('newExpense') : addMode ? '➕ ' + t('accumAddTitle') : '✏️ ' + t('editExpense')}</h2>
       ${existing ? `<button type="button" class="round del-top" id="delTop" aria-label="${t('deleteExpense')}">🗑️</button>` : ''}
     </header>
     ${existing ? `<div class="status done"><small>✅ ${esc(t('recordedBy', { name: db.nameOf(existing.created_by), time: fmtDateTime(existing.created_at) }))}
@@ -319,7 +327,7 @@ export async function renderExpenseForm(view, idArg) {
     const box = $('#amountCard');
     if (!split) {
       box.innerHTML = `
-        <h3>💶 ${t('amountTtc')}</h3>
+        <h3>💶 ${t(addMode ? 'accumNewAmount' : 'amountTtc')}</h3>
         <div class="amount solo red"><span class="inp"><input id="amt" inputmode="decimal" value="${amountStr(amount)}" placeholder="0" dir="ltr"><i>€</i></span></div>
         <h3 class="mt">${t('tvaRateExp')}</h3>
         <div class="seg rates">${EXP_RATES.map(x => `<button type="button" data-rate="${x.r}" class="${x.r === rate ? 'on' : ''}">${RATE_LABEL(x.r)}</button>`).join('')}</div>
@@ -368,6 +376,7 @@ export async function renderExpenseForm(view, idArg) {
   // ---------- خانة شهرية تراكمية ----------
   async function findAccTarget() {
     accTarget = null;
+    if (addMode) { accTarget = existing; return; }
     if (!isNew || !accOn()) return;
     const ym = st.day.slice(0, 7);
     monthCache[ym] ||= db.listExpenses(...monthRange(ym));
@@ -378,12 +387,15 @@ export async function renderExpenseForm(view, idArg) {
   }
   function drawAccInfo() {
     const box = $('#accInfo'); if (!box) return;
-    if (!isNew || !accOn()) { box.innerHTML = ''; return; }
+    if (!(isNew || addMode) || !accOn()) { box.innerHTML = ''; return; }
     if (!accTarget) { box.innerHTML = `<div class="status todo"><small>🆕 ${esc(t('accumFirst'))}</small></div>`; return; }
     const before = computeExpense(accTarget).ttc;
     const add = computeExpense(st).ttc;
     box.innerHTML = `<div class="status done"><small>📥 ${esc(t('accumNow'))} <b>${fmtMoney(before)}</b><br>
-      ➕ ${esc(t('accumAfter'))} <b>${fmtMoney(before + add)}</b></small></div>`;
+      ➕ ${esc(t('accumAfter'))} <b>${fmtMoney(before + add)}</b></small></div>
+      ${addMode ? `<button type="button" class="link" id="accFix">✏️ ${t('accumFix')}</button>` : ''}`;
+    const fx = $('#accFix');
+    if (fx) fx.onclick = () => { forceEditId = existing.id; guard.dirty = false; renderExpenseForm(view, idArg); };
   }
   async function refreshAcc() {
     const card = $('#accCard');
@@ -396,6 +408,7 @@ export async function renderExpenseForm(view, idArg) {
     if (e.target.checked) amap[k] = true; else delete amap[k];
     await refreshAcc();
     try { await db.saveSettings({ exp_accum_sup: amap }); toast(t('saved')); } catch (err) { console.error(err); toast(t('saveError'), 'err'); }
+    if (!isNew) { guard.dirty = false; renderExpenseForm(view, idArg); }
   };
 
   // ---------- الصنف والمورد ----------
@@ -476,9 +489,9 @@ export async function renderExpenseForm(view, idArg) {
         payment: st.payment, note: st.note.trim() || null, photo_path,
       };
       // خانة تراكمية: نجمع المبلغ على خانة هذا الشهر بدل سطر جديد
-      if (isNew && accOn()) {
-        monthCache[st.day.slice(0, 7)] = null; await findAccTarget();
-        const tg = accTarget && await db.getExpense(accTarget.id);
+      if ((isNew || addMode) && accOn()) {
+        if (!addMode) { monthCache[st.day.slice(0, 7)] = null; await findAccTarget(); }
+        const tg = addMode ? await db.getExpense(existing.id) : accTarget && await db.getExpense(accTarget.id);
         if (tg) {
           const dm = d => d.slice(8) + '/' + d.slice(5, 7);
           const hist = /^\d\d\/\d\d: /m.test(tg.note || '') ? [] : [`${dm(tg.day)}: ${amountStr(computeExpense(tg).ttc)} €`];
