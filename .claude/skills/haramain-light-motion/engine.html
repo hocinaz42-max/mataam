@@ -170,17 +170,17 @@ SCENES.forEach((s,i)=>{
  });
  q('[data-draw] path, [data-draw] line, [data-draw] polyline, [data-draw] rect, [data-draw] circle').forEach(p=>{const L=p.getTotalLength?p.getTotalLength():400;p._L=L;p.style.strokeDasharray=L;p.style.strokeDashoffset=L});
  const pp=buildParts(el.querySelector('.parts'),s.parts||[]);
- built.push({el,pp,start:T0,wash:s.wash||[[0,'#FFFFFF']],bgEl:el.querySelector('.bg'),moms:q('[data-mom]'),orbs:q('[data-orbit]'),dur:s.dur,ts:s.ts||0.1,tw:q('.title .w'),words:q('.cap span'),capS:s.capS??0.05,capE:s.capE??0.6,
+ built.push({el,pp,start:T0,sp:s.speed||1,wash:s.wash||[[0,'#FFFFFF']],bgEl:el.querySelector('.bg'),moms:q('[data-mom]'),orbs:q('[data-orbit]'),dur:s.dur,ts:s.ts||0.1,tw:q('.title .w'),words:q('.cap span'),capS:s.capS??0.05,capE:s.capE??0.6,
   items:q('[data-in]'),hls:q('[data-hl]'),counts:q('[data-count]'),fills:q('[data-w]'),ons:q('[data-on]'),pulses:q('[data-pulse]'),
   shines:q('[data-shine]'),waves:q('[data-wave]'),spins:q('[data-spin]'),draws:q('[data-draw]'),flys:q('[data-fly]'),floats:q('[data-float]')});
- T0+=s.dur;
+ T0+=s.dur/(s.speed||1);
 });
 window.TOTAL=T0;
 
 const C={ink:'#1F2B38',g:'#4A9D82',o:'#DBA545',grey:'#C9D0CC'};
 window.render=function(t){
  built.forEach((b,bi)=>{
-  const L=t-b.start, vis=L>=0&&L<b.dur+0.75; b.el.style.display=vis?'block':'none'; b.el.style.zIndex=bi; if(!vis)return;
+  const R=t-b.start, L=R*b.sp, vis=R>=0&&L<b.dur+0.75; b.el.style.display=vis?'block':'none'; b.el.style.zIndex=bi; if(!vis)return;
   const rv=bi===0?1:eio(cl(L/0.7));
   b.el.style.clipPath=rv>=1?'none':`circle(${rv*120}% at 50% ${bi%2?62:38}%)`;
   b.el.style.transform=`scale(${1+0.03*Math.min(L,b.dur)/b.dur})`;
@@ -230,7 +230,7 @@ window.render=function(t){
    pl.setAttribute('opacity',1); pl.setAttribute('transform',`translate(${p1.x},${p1.y}) rotate(${ang})`);});
   // captions: fast word-by-word (0.12s per word), starting 0.25s into the scene
   const n=b.words.length;
-  b.words.forEach((w,j)=>{const on=L>=0.25+j*0.12; w.className=on?((L<0.25+(j+1)*0.12||j===n-1)?'on cur':'on'):''; w.style.opacity=on?ease(cl((L-0.25-j*0.12)/0.15)):0;});
+  b.words.forEach((w,j)=>{const on=R>=0.2+j*0.12; w.className=on?((R<0.2+(j+1)*0.12||j===n-1)?'on cur':'on'):''; w.style.opacity=on?ease(cl((R-0.2-j*0.12)/0.15)):0;});
  });
 };
 render(0);

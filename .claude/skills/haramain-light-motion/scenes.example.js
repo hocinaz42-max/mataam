@@ -61,3 +61,5 @@ window.SCENES=[
  over:`<svg class="trail" viewBox="0 0 1080 1920" width="1080" height="1920" data-path data-fly="5.4" data-fd="1.5"><path class="route" d="M 80 1900 Q 110 1520 330 1345" fill="none"/><g class="plane" opacity="0"><path d="M34 0 L-22 -20 L-10 0 L-22 20 Z" fill="#fff" stroke="#1F2B38" stroke-width="4" stroke-linejoin="round"/><line x1="-10" y1="0" x2="34" y2="0" stroke="#1F2B38" stroke-width="3"/></g></svg>`,
  cap:'وفّر 36 ألف دينار، اطلبه الآن', capS:.04,capE:.6}
 ];
+
+[1.8,1.6,1.8,1.75,1.75,1.65,1.6].forEach((v,i)=>SCENES[i].speed=v);
