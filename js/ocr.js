@@ -5,19 +5,23 @@
 const MODELS = [{ id: 'gemini-flash-latest', ms: 45000 }, { id: 'gemini-flash-lite-latest', ms: 30000 }];
 
 const PROMPT = `This photo shows a daily sales sheet from a fast-food restaurant in France (often handwritten, sometimes a printed Z ticket).
-Each line is a payment channel and an amount in euros. Abbreviations (spelling varies):
-CB, Carte, Visa = bank card; ESP, Espèces, Cash = cash; Uber, uBer, UBR = Uber Eats;
-Liv, LVR, Livr, Livraison, Ciuraison, Deliveroo = delivery; Risto, Resto, Ticket, TR, Swile, Ticket Restaurant = meal vouchers;
-TOT, Total, or the last number alone = the written total.
+Each line is a payment channel and an amount in euros. Labels are often abbreviated or misspelled: match each label to the closest channel by meaning and shape, never skip a line because its label is unusual.
+- "cb" = bank card: CB, C.B, C.A, CA, Carte, Carte bleue, Visa, TPE
+- "esp" = cash: ESP, Esp, Espèces, Espece, Cash, Liquide
+- "uber_eats" = Uber Eats: Uber, uBer, UBR, UAER, UBEr, Uber Eats, any word starting with U
+- "livraison" = delivery: Liv, Livr, LVR, Livraison, Ciuraison, Deliveroo, Delivero, Just Eat
+- "ticket_restaurant" = meal vouchers: Risto, Resto, Ticket, TR, T.R, Swile, Ticket Restaurant, Edenred
+- "total" = TOT, Total, or a last number alone under the others
+Ignore the date line and the € sign.
 
 How to read:
-1. First copy every line exactly as written into "lines" (label and amount as you see them, digit by digit), before deciding anything.
-2. Handwriting is French style: a 1 often has a long upstroke and looks like a 7 without a bar; a crossed 7 is a 7; check 4/9, 5/6, 3/8, 0/6 carefully.
-3. A comma or a dot is the decimal separator; amounts usually have 2 decimals. Never drop or add a digit.
-4. If a total is written, add up your amounts. If the sum differs from the total, look at each digit again and correct the misread one. Only keep a difference if the sheet really is inconsistent.
+1. First copy every line exactly as written into "lines" (label and amount as you see them, digit by digit), with the channel you matched.
+2. Handwriting is French style: a 1 often has a long upstroke and looks like a 7 without a bar; a crossed 7 is a 7; a 9 can be written with an open or curly loop and look like a 2, a d or a σ. Check 4/9, 5/6, 3/8, 0/6 carefully.
+3. A comma or a dot is the decimal separator. Never drop or add a digit.
+4. If a total is written, add up your amounts. If the sum differs from the total, look at each digit again and correct the misread one. If exactly one amount is hard to read, the total minus the other amounts tells you what it must be: use it if it fits the handwriting.
 Reply with only this JSON:
-{"lines":[{"label":string,"amount":string}],"cb":number|null,"esp":number|null,"uber_eats":number|null,"livraison":number|null,"ticket_restaurant":number|null,"total":number|null}
-Use null for a line that is not on the sheet.`;
+{"lines":[{"label":string,"amount":string,"channel":string}],"cb":number|null,"esp":number|null,"uber_eats":number|null,"livraison":number|null,"ticket_restaurant":number|null,"total":number|null}
+Use null for a channel that is not on the sheet.`;
 
 const toBase64 = blob => new Promise((res, rej) => {
   const r = new FileReader();
@@ -42,7 +46,8 @@ const parse = r => {
   for (const k of KEYS) amounts[k] = num(r[k]) || 0;
   const total = num(r.total);
   const sum = KEYS.reduce((a, k) => a + amounts[k], 0);
-  return { amounts, total, count: Object.values(amounts).filter(v => v > 0).length,
+  const lines = (Array.isArray(r.lines) ? r.lines : []).map(l => `${String(l.label ?? '').trim()} ${String(l.amount ?? '').trim()}`.trim()).filter(Boolean).slice(0, 12);
+  return { amounts, total, lines, count: Object.values(amounts).filter(v => v > 0).length,
     ok: total == null || Math.abs(total - sum) < 0.01 };
 };
 

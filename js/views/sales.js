@@ -80,6 +80,7 @@ export async function renderSales(view, dayArg) {
       </div>
       <button class="btn big ocr" id="ocrBtn" type="button" hidden>🤖 ${t('ocrRead')}</button>
       <p class="ocr-warn" id="ocrWarn" hidden></p>
+      <p class="muted small" id="ocrLines" dir="auto" hidden></p>
       <div id="keyBox" class="key-box" ${settings.gemini_key ? 'hidden' : ''}>
         <p>🔑 ${t('ocrPasteKey')}</p>
         <div class="row">
@@ -183,7 +184,10 @@ export async function renderSales(view, dayArg) {
       let blob = ocrPhoto || pendingPhoto;
       if (!blob && state.photo_path) blob = await (await fetch(await db.photoUrl(state.photo_path))).blob();
       if (!blob) return;
-      const { amounts, total, count } = await readSheet(blob, settings.gemini_key);
+      const { amounts, total, count, lines } = await readSheet(blob, settings.gemini_key);
+      const seen = $('#ocrLines');
+      seen.textContent = lines?.length ? `📄 ${t('ocrSeen')} ${lines.join(' · ')}` : '';
+      seen.hidden = !lines?.length;
       if (!count) { toast(t('ocrNothing'), 'err'); return; }
       METHODS.forEach(k => {
         state[k] = amounts[k];
