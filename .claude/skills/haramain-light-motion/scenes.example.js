@@ -1,27 +1,55 @@
+const NOTES=[['citrus','الحمضيات','#F5A623','#FFE2B0',['lemon','orange']],['tobacco','التبغ','#9C6B3F','#EAD3BC',['leaf']],['lavender','الخزامى','#8A68C0','#E3D6F5',['petal']],['honey','العسل','#D8962A','#FBE2AE',['drop']],['vanilla','الفانيلا','#B8913F','#FFF3D6',['flower']]];
+const heart=(at,style)=>`<svg class="icon" data-in="${at}" data-fx="pop" data-draw="${at}" style="${style}" width="150" height="150" viewBox="0 0 100 100"><rect x="5" y="5" width="90" height="90" rx="24" fill="#fff" stroke="#1F2B38" stroke-width="5"/><path d="M50 76 C22 58 20 42 31 34 C41 28 48 33 50 39 C52 33 59 28 69 34 C80 42 78 58 50 76Z" fill="none" stroke="#1F2B38" stroke-width="5" stroke-linejoin="round"/><path class="fillme" d="M50 76 C22 58 20 42 31 34 C41 28 48 33 50 39 C52 33 59 28 69 34 C80 42 78 58 50 76Z" fill="#4A9D82" opacity="0"/></svg>`;
+// notes scene timing
+const M0=0.9, MD=1.45;
+const notesParts=[], notesWash=[[0,'#FFFFFF']], moms=[];
+NOTES.forEach((n,i)=>{const s0=M0+i*MD, s1=s0+1.05, dx=(2-i)*170, dy=1480-870;
+ notesWash.push([s0,n[3]]);
+ n[4].forEach(t=>notesParts.push({type:t,mode:'burst',n:n[4].length>1?8:14,at:s0+0.1,x:540,y:870,size:95,speed:620,life:1.6}));
+ moms.push(`<div class="mom" data-mom="${s0},${s1},${dx},${dy},${130/460}"><img src="img/${n[0]}.png"></div>`);
+ moms.push(`<div class="ring" data-mom="${s0+0.15},${s1},0,0,1" style="border-color:${n[2]}"></div>`);
+ moms.push(`<div class="mname" data-mom="${s0+0.1},${s1},0,0,1" style="color:${n[2]}">${n[1]}</div>`);
+});
+notesWash.push([M0+5*MD+0.2,'#FFFFFF']);
+const slots=NOTES.map((n,i)=>`<div class="slot" style="left:${540+(2-i)*170-65}px"></div>`).join('');
+const orbit=NOTES.map((n,i)=>`<div class="orb" data-orbit="${i},5,540,1000,420,150,0.55,${0.4+i*0.15}"><img src="img/${n[0]}.png"><div class="ok" data-at="${2.2+i*0.4}">✓</div></div>`).join('');
 window.SCENES=[
-{label:'الأصلي',dur:6,title:'تحب عطر <span class="g">ناكسوس</span>؟',
- body:`<div class="prod" data-in="0.4" data-fx="pop"><div class="imgcard"><img src="img/naxos.jpg" style="height:700px"></div><div class="label">Naxos — Xerjoff</div></div>
- <div class="pill" data-in="1.2">عطر إيطالي فاخر</div>`,
+{label:'الأصلي',dur:6.5,title:'تحب عطر<br><span class="g">ناكسوس</span>؟',wash:[[0,'#FFF3D6']],
+ parts:[{type:'flower',mode:'float',n:12,at:0.3,size:95,op:.95}],
+ body:`<div class="prod"><div class="imgcard" data-in="0.5" data-fx="pop" data-float="8"><img src="img/naxos.jpg" style="height:640px"></div>
+  <div class="label" data-in="1.5">Naxos — Xerjoff</div>${heart(2.3,'left:-30px;top:470px')}</div>
+  <div class="pill" data-in="3.0" data-fx="pop">عطر إيطالي فاخر</div>`,
  cap:'تحب عطر ناكسوس من زيرجوف؟'},
-{label:'السر',dur:6.5,title:'ما <span class="g">سرّه</span>؟',
- body:`<div class="pill" data-in="0.3">مكوّناته المعروفة</div>
- <div class="row" data-in="0.8" data-fx="side">التبغ<div class="dot gd">١</div></div>
- <div class="row" data-in="1.4" data-fx="side">العسل<div class="dot gd">٢</div></div>
- <div class="row" data-in="2.0" data-fx="side">الفانيلا<div class="dot gd">٣</div></div>`,
- cap:'تبغ دافئ وعسل وفانيلا، لهذا يحبه الناس'},
-{label:'المشكلة',dur:6,title:'لكن <span class="o">سعره</span>؟',
- body:`<div class="card quote" data-in="0.5" style="border-top-color:var(--gold)"><div style="font-size:40px;font-weight:700;color:var(--muted);margin-bottom:16px">سعر الأصلي تقريباً</div><div class="big o">48,000 دج</div></div>
- <div class="row goldr" data-in="1.3" data-fx="side">ليس في متناول الجميع<div class="dot od">؟</div></div>`,
- cap:'لكن سعره ليس في متناول الجميع'},
-{label:'البديل',dur:7,title:'إذن <span class="g">خذ هذا</span>',
- body:`<div class="prod" data-in="0.4" data-fx="pop"><img src="img/king.png" style="height:660px"><div class="label">King Tobacco — Laverne</div></div>
- <div class="row" data-in="1.4" data-fx="side" style="font-size:48px">نفس الطابع: تبغ وعسل<div class="dot gd">✓</div></div>`,
- cap:'إذن خذ كينغ توباكو، نفس الطابع الدافئ'},
-{label:'الخلاصة',dur:7.5,title:'أين <span class="g">الفرق</span>؟',
- body:`<div class="row goldr" data-in="0.4" data-fx="side"><div><small>الأصلي</small>48,000 دج</div><div class="dot od">✗</div></div>
- <div class="row" data-in="1.0" data-fx="side"><div><small>البديل عندنا</small>12,000 دج</div><div class="dot gd">✓</div></div>
- <div class="pill goldp" data-in="1.6" data-fx="pop" style="font-size:48px;padding:18px 50px">وفّر 36,000 دج</div>
- <div class="pill" data-in="2.1" style="font-size:34px">التوصيل متوفر لكل الولايات</div>
- <div class="cta" data-in="2.6" data-fx="pop" style="margin-top:10px">اطلبه الآن</div>`,
- cap:'نفس الطابع ووفّر 36 ألف دينار، اطلبه الآن'}
+{label:'الروائح',dur:M0+5*MD+0.9,title:'ما <span class="g">سرّ</span> رائحته؟',ts:0.3,wash:notesWash,parts:notesParts,
+ body:'', over:slots+moms.join(''),
+ cap:'حمضيات، تبغ، خزامى، عسل وفانيلا', capS:.06,capE:.6},
+{label:'السعر',dur:6.5,title:'لكن <span class="o">سعره</span>؟',wash:[[0,'#FBE2AE']],
+ parts:[{type:'drop',mode:'fall',n:16,at:0.2,size:75,speed:300,op:.9}],
+ body:`<div class="card to" data-in="0.5" data-fx="pop"><div class="small">سعر ناكسوس الأصلي</div><div class="big o" data-count="48000" data-suf=" دج" data-in="1.0" data-cd="1.5">0 دج</div></div>
+  <div class="pill ghost" data-in="2.6" data-fx="pop" style="font-size:46px;padding:20px 50px"><span class="mark gold" data-hl="3.1">ليس في متناول الجميع</span></div>`,
+ cap:'لكن سعره 48 ألف دينار، ليس في متناول الجميع'},
+{label:'البديل',dur:7,title:'إذن <span class="g">خذ هذا</span>',wash:[[0,'#EAD3BC']],
+ parts:[{type:'leaf',mode:'fall',n:14,at:0.3,size:100,speed:170,op:.9}],
+ body:`<div class="prod"><div class="imgcard" data-in="0.4" data-fx="sideR" data-d="0.9" data-float="8"><img src="img/king.jpg" style="height:640px;padding:0 34px"></div>
+  <div class="label" data-in="1.4">King Tobacco — Laverne</div></div>
+  <div class="pill" data-in="3.4" data-fx="pop" style="font-size:44px">نفس الطابع بسعر أقل</div>`,
+ over:`<div class="ab" data-in="2.2" data-fx="pop" style="left:30px;top:760px;text-align:center;width:300px"><div class="imgcard" style="padding:12px;border-radius:24px;display:inline-block"><img src="img/naxos.jpg" style="height:190px"></div><div class="pill ghost" style="font-size:26px;padding:8px 16px;margin-top:12px;display:inline-block">مستوحى من ناكسوس</div></div>
+  <svg class="icon" data-draw="2.6" style="left:260px;top:700px" width="170" height="120" viewBox="0 0 170 120"><path d="M10 100 Q 70 0 155 40" fill="none" stroke="#DBA545" stroke-width="7" stroke-linecap="round"/><polyline points="128,20 158,40 132,64" fill="none" stroke="#DBA545" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+ cap:'كينغ توباكو من لافيرن، مستوحى من ناكسوس'},
+{label:'التطابق',dur:7,title:'نفس <span class="g">الروائح</span>',wash:[[0,'#E3D6F5']],
+ parts:[{type:'petal',mode:'fall',n:18,at:0.2,size:65,speed:220,op:.85}],
+ body:'',
+ over:`<div class="ab imgcard" style="left:${540-140}px;top:690px;z-index:10;padding:20px" data-in="0.2" data-fx="pop"><img src="img/king.jpg" style="height:560px;padding:0 26px"></div>${orbit}
+  <div class="ab" style="left:90px;right:90px;top:1300px;z-index:30"><div class="card tg" data-in="4.4" data-fx="up" style="font-weight:800;font-size:54px"><span class="mark" data-hl="4.9">كلها في كينغ توباكو</span></div></div>`,
+ cap:'نفس الروائح الخمس، كلها في كينغ توباكو'},
+{label:'الفرق',dur:8.5,title:'أين <span class="g">الفرق</span>؟',wash:[[0,'#DDF0E7']],
+ parts:[{type:'lemon',mode:'burst',n:8,at:3.0,x:540,y:1075,size:90,speed:650,life:1.8},{type:'orange',mode:'burst',n:7,at:3.05,x:540,y:1075,size:90,speed:650,life:1.8}],
+ body:`<div class="cmp">
+  <div class="bw" data-in="0.5" data-fx="side"><div class="hd"><span>ناكسوس <small>الأصلي</small></span><span class="o" data-count="48000" data-suf=" دج" data-in="0.9">0</span></div><div class="track"><div class="fill" style="background:var(--gold)" data-w="100" data-in="0.9" data-fd="1.4"></div></div></div>
+  <div class="bw" data-in="1.2" data-fx="side"><div class="hd"><span>كينغ توباكو <small>عندنا</small></span><span class="g" data-count="12000" data-suf=" دج" data-in="1.6">0</span></div><div class="track"><div class="fill" style="background:var(--green)" data-w="25" data-in="1.6" data-fd="1.0"></div></div></div></div>
+  <div class="pill goldp" data-in="2.9" data-fx="pop" style="font-size:52px;padding:18px 54px">وفّر <span data-count="36000" data-in="3.0" data-cd="1.0" data-suf=" دج">0</span></div>
+  <div class="pill ghost" data-in="3.7" style="font-size:36px">التوصيل متوفر لكل الولايات</div>
+  <div class="cta" data-in="4.4" data-fx="pop" data-pulse="5.2" data-shine="5.0"><span class="sh"></span>اطلبه الآن</div>`,
+ over:`<svg class="trail" viewBox="0 0 1080 1920" width="1080" height="1920" data-path data-fly="5.4" data-fd="1.5"><path class="route" d="M 80 1900 Q 110 1520 330 1345" fill="none"/><g class="plane" opacity="0"><path d="M34 0 L-22 -20 L-10 0 L-22 20 Z" fill="#fff" stroke="#1F2B38" stroke-width="4" stroke-linejoin="round"/><line x1="-10" y1="0" x2="34" y2="0" stroke="#1F2B38" stroke-width="3"/></g></svg>`,
+ cap:'وفّر 36 ألف دينار، اطلبه الآن', capS:.04,capE:.6}
 ];
