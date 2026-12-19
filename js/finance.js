@@ -105,6 +105,20 @@ export async function computeProfit(from, to) {
   };
 }
 
+// المصروف التراكمي (خانة شهرية لمورد) يحمل في ملاحظته سطوراً مثل "07/12: 83 €".
+// نفصله إلى دفعاته حسب تاريخ كل دفعة، حتى لا تُحسب على البنك أو الصندوق دفعة قديمة (قبل رصيد البداية) من جديد.
+function expensePieces(x, from, to) {
+  const ttc = computeExpense(x).ttc;
+  const yr = x.day.slice(0, 4);
+  const pieces = [];
+  for (const m of String(x.note || '').matchAll(/^(\d\d)\/(\d\d): ([\d.,]+) €\s*$/gm)) {
+    pieces.push({ day: `${yr}-${m[2]}-${m[1]}`, amount: Number(m[3].replace(',', '.')) });
+  }
+  const total = pieces.reduce((a, p) => a + p.amount, 0);
+  const list = pieces.length >= 2 && Math.abs(total - ttc) < 0.05 ? pieces : [{ day: x.day, amount: ttc }];
+  return list.filter(p => p.day >= from && p.day <= to);
+}
+
 // رصيد الصندوق منذ رصيد البداية
 export async function computeCash() {
   const s = await db.getSettings();
@@ -119,7 +133,7 @@ export async function computeCash() {
   ]);
   const ev = [];   // كل حركة نقدية: { day, kind, label, amount(+/-), ref }
   for (const x of sales) if (!x.closed && Number(x.esp)) ev.push({ day: x.day, kind: 'sales', amount: Number(x.esp), ref: `#/sales/${x.day}` });
-  for (const x of expenses) if (x.payment === 'cash') ev.push({ day: x.day, kind: 'expense', label: x.supplier, amount: -computeExpense(x).ttc, ref: `#/expense/${x.id}` });
+  for (const x of expenses) if (x.payment === 'cash') for (const p of expensePieces(x, from, to)) ev.push({ day: p.day, kind: 'expense', label: x.supplier, amount: -p.amount, ref: `#/expense/${x.id}` });
   for (const x of pays) if (x.payment === 'cash') ev.push({ day: x.day, kind: 'salary', employee_id: x.employee_id, month: x.month, amount: -Number(x.amount), ref: `#/employee/${x.employee_id}/${x.month}` });
   for (const x of withdrawals) if (x.payment === 'cash') ev.push({ day: x.day, kind: 'withdrawal', partner_id: x.partner_id, amount: -Number(x.amount), ref: '#/partners' });
   for (const x of moves) ev.push({ day: x.day, kind: x.kind, label: x.note, amount: x.kind === 'deposit' || x.kind === 'out' ? -Number(x.amount) : Number(x.amount), id: x.id, created_by: x.created_by });
@@ -155,7 +169,7 @@ export async function computeBank() {
     if (Number(x.cb)) ev.push({ day: x.day, kind: 'sales_cb', amount: r2(Number(x.cb) * (1 - cbRate)), ref: `#/sales/${x.day}` });
     if (Number(x.uber_eats)) ev.push({ day: x.day, kind: 'sales_uber', amount: r2(Number(x.uber_eats) * (1 - uberRate)), ref: `#/sales/${x.day}` });
   }
-  for (const x of expenses) if (x.payment !== 'cash') ev.push({ day: x.day, kind: 'expense', label: x.supplier, amount: -computeExpense(x).ttc, ref: `#/expense/${x.id}` });
+  for (const x of expenses) if (x.payment !== 'cash') for (const p of expensePieces(x, from, to)) ev.push({ day: p.day, kind: 'expense', label: x.supplier, amount: -p.amount, ref: `#/expense/${x.id}` });
   for (const x of pays) if (x.payment === 'bank') ev.push({ day: x.day, kind: 'salary', amount: -Number(x.amount), ref: `#/employee/${x.employee_id}/${x.month}` });
   for (const x of withdrawals) if (x.payment !== 'cash') ev.push({ day: x.day, kind: 'withdrawal', amount: -Number(x.amount), ref: '#/partners' });
   for (const x of cashMoves) if (x.kind === 'deposit') ev.push({ day: x.day, kind: 'deposit', label: x.note, amount: Number(x.amount), ref: '#/cash' });
