@@ -58,7 +58,7 @@ export async function renderSettings(view) {
       <button class="btn danger" id="logout">🚪 ${t('logout')}</button>
     </section>
 
-    <p class="muted small center">v41 · ${mode === 'demo' ? 'demo' : 'online'}</p>
+    <p class="muted small center">v42 · ${mode === 'demo' ? 'demo' : 'online'}</p>
   `;
 
   $('#sf').onsubmit = async e => {
@@ -102,6 +102,7 @@ async function drawCategories() {
       ${cats.map(c => `<div class="cat-item ${c.archived ? 'off' : ''}">
         <span class="ic">${c.icon}</span>
         <span class="nm">${esc(catName(c))}<small>TVA ${fmtPct(c.default_tva)}${c.archived ? ' · ' + t('hidden') : ''}</small></span>
+        <button class="chip" data-rename="${esc(c.key)}" aria-label="${t('renameCat')}">✏️</button>
         <button class="chip" data-toggle="${esc(c.key)}">${c.archived ? t('show') : t('hide')}</button>
       </div>`).join('')}
     </div>
@@ -121,6 +122,14 @@ async function drawCategories() {
   box.querySelectorAll('[data-toggle]').forEach(b => b.onclick = async () => {
     const c = cats.find(x => x.key === b.dataset.toggle);
     try { await db.saveCategory({ ...c, archived: !c.archived }); drawCategories(); }
+    catch (e) { console.error(e); toast(t('saveError'), 'err'); }
+  });
+  box.querySelectorAll('[data-rename]').forEach(b => b.onclick = async () => {
+    const c = cats.find(x => x.key === b.dataset.rename);
+    const ar = prompt(t('catNameAr'), c.name_ar || '');
+    if (ar === null || !ar.trim()) return;
+    const fr = prompt(t('catNameFr'), c.name_fr || '');
+    try { await db.saveCategory({ ...c, name_ar: ar.trim(), name_fr: (fr || '').trim() || c.name_fr || null }); toast(t('saved')); drawCategories(); }
     catch (e) { console.error(e); toast(t('saveError'), 'err'); }
   });
   $('#cf').onsubmit = async e => {
