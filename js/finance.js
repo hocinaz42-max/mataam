@@ -115,7 +115,12 @@ function expensePieces(x, from, to) {
     pieces.push({ day: `${yr}-${m[2]}-${m[1]}`, amount: Number(m[3].replace(',', '.')) });
   }
   const total = pieces.reduce((a, p) => a + p.amount, 0);
-  const list = pieces.length >= 2 && Math.abs(total - ttc) < 0.05 ? pieces : [{ day: x.day, amount: ttc }];
+  // إن كان مجموع السطور أقل من مبلغ المصروف (فرق صغير أو سطر ناقص) فالفرق يُنسب لآخر دفعة
+  if (pieces.length >= 2 && total <= ttc + 0.05 && ttc - total <= 5) {
+    pieces[pieces.length - 1].amount = Math.round((pieces[pieces.length - 1].amount + (ttc - total)) * 100) / 100;
+  }
+  const ok = pieces.length >= 2 && Math.abs(pieces.reduce((a, p) => a + p.amount, 0) - ttc) < 0.05;
+  const list = ok ? pieces : [{ day: x.day, amount: ttc }];
   return list.filter(p => p.day >= from && p.day <= to);
 }
 
