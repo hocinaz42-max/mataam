@@ -1,9 +1,9 @@
 const NOTES=[['citrus','الحمضيات','#F5A623','#FFE2B0',['lemon','orange']],['tobacco','التبغ','#9C6B3F','#EAD3BC',['leaf']],['lavender','الخزامى','#8A68C0','#E3D6F5',['petal']],['honey','العسل','#D8962A','#FBE2AE',['drop']],['vanilla','الفانيلا','#B8913F','#FFF3D6',['flower']]];
 const heart=(at,style)=>`<svg class="icon" data-in="${at}" data-fx="pop" data-draw="${at}" style="${style}" width="150" height="150" viewBox="0 0 100 100"><rect x="5" y="5" width="90" height="90" rx="24" fill="#fff" stroke="#1F2B38" stroke-width="5"/><path d="M50 76 C22 58 20 42 31 34 C41 28 48 33 50 39 C52 33 59 28 69 34 C80 42 78 58 50 76Z" fill="none" stroke="#1F2B38" stroke-width="5" stroke-linejoin="round"/><path class="fillme" d="M50 76 C22 58 20 42 31 34 C41 28 48 33 50 39 C52 33 59 28 69 34 C80 42 78 58 50 76Z" fill="#4A9D82" opacity="0"/></svg>`;
 // notes scene timing
-const M0=0.9, MD=1.45;
+const M0=2.5, MD=1.15;
 const notesParts=[], notesWash=[[0,'#FFFFFF']], moms=[];
-NOTES.forEach((n,i)=>{const s0=M0+i*MD, s1=s0+1.05, dx=(2-i)*170, dy=1480-870;
+NOTES.forEach((n,i)=>{const s0=M0+i*MD, s1=s0+0.95, dx=(2-i)*170, dy=1480-870;
  notesWash.push([s0,n[3]]);
  n[4].forEach(t=>notesParts.push({type:t,mode:'burst',n:n[4].length>1?8:14,at:s0+0.1,x:540,y:870,size:95,speed:620,life:1.6}));
  moms.push(`<div class="mom" data-mom="${s0},${s1},${dx},${dy},${130/460}"><img src="img/${n[0]}.png"></div>`);
@@ -62,4 +62,5 @@ window.SCENES=[
  cap:'وفّر 36 ألف دينار، اطلبه الآن', capS:.04,capE:.6}
 ];
 
-[1.8,1.6,1.8,1.75,1.75,1.65,1.6].forEach((v,i)=>SCENES[i].speed=v);
+const VD=[1.814, 5.182, 2.648, 3.808, 2.139, 2.534, 7.701], REAL=[3.2, 5.882, 3.348, 4.508, 3.2, 3.234, 9.201], CAPS=["تحب عطر ناكسوس من زيرجوف؟", "سره في نوتاته: حمضيات، تبغ، خزامى، عسل، وفانيلا", "لكن سعره 48 ألف دينار!", "الحل: كينغ توباكو من لافيرن، بديل أرخص مستوحى منه", "نفس النوتات الخمس، كلها فيه", "وثباته عالٍ، وفوحانه قوي", "بـ12 ألف دينار فقط، وفّر 36 ألفاً. اطلبه الآن، والتوصيل لكل الولايات"];
+SCENES.forEach((s,i)=>{s.speed=s.dur/REAL[i]; s.vd=VD[i]; s.cap=CAPS[i];});
