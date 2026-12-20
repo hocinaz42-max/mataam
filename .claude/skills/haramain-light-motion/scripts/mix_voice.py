@@ -1,6 +1,7 @@
 import json,sys,wave,numpy as np,subprocess
 sys.argv=[sys.argv[0],'events.json','x.wav']
-exec(open('/tmp/claude-0/s/866489475231/scratchpad/sfx/mix.py').read().split('# music bed')[0])
+import os
+exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'sfx.py')).read().split('# music bed')[0])
 tm=json.load(open('voice/timing.json')); starts=np.cumsum([0]+tm['real'][:-1])
 voice=np.zeros(N)
 for i,s0 in enumerate(starts):
