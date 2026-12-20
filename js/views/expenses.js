@@ -15,12 +15,24 @@ let forceEditId = null;   // لتصحيح مجموع خانة تراكمية ب�
 
 // ---------- مصاريف متكررة أسبوعياً (تُنشأ تلقائياً عند فتح الصفحة) ----------
 let recRun = null;
+// بصمة القاعدة: نفس المورد + الصنف + طريقة الدفع + المبالغ = نفس القاعدة
+const recSig = r => [(r.supplier || '').trim().toLowerCase(), r.category, r.payment,
+  ...EXP_RATES.map(x => (Math.round((Number(r[x.k]) || 0) * 100) / 100).toFixed(2))].join('|');
 export function runRecurring() {
   return recRun ||= (async () => {
     try {
-      const rules = (await db.getSettings()).recurring || [];
+      const all = (await db.getSettings()).recurring || [];
+      // 1) إزالة القواعد المكررة (نُبقي الأقدم ونضمّ أيام التخطي)
+      const keep = [], dups = [], bySig = {};
+      for (const r of all) {
+        const k = recSig(r), first = bySig[k];
+        if (!first) { bySig[k] = { ...r, skip: [...(r.skip || [])] }; keep.push(bySig[k]); }
+        else { first.skip = [...new Set([...first.skip, ...(r.skip || [])])]; if (r.start < first.start) first.start = r.start; dups.push({ r, keepId: first.id }); }
+      }
+      if (dups.length) await db.saveSettings({ recurring: keep });
       const today = isoDay();
-      for (const r of rules) {
+      // 2) إنشاء مصاريف الأسابيع الناقصة
+      for (const r of keep) {
         const days = [];
         for (let d = addDays(r.start, 7); d <= today && days.length < 260; d = addDays(d, 7)) days.push(d);
         if (!days.length) continue;
@@ -29,10 +41,28 @@ export function runRecurring() {
         for (const d of days) {
           const mark = pre + d;
           if (have.has(mark) || (r.skip || []).includes(d)) continue;
+          // تحقق أخير قبل الإضافة: ربما أضافه هاتف الشريك في نفس اللحظة
+          if ((await db.listExpenses(d, d)).some(x => x.invoice_no === mark)) continue;
           await db.saveExpense({ day: d, category: r.category, supplier: r.supplier || null, invoice_no: mark,
             ...Object.fromEntries(EXP_RATES.map(x => [x.k, Number(r[x.k]) || 0])),
             payment: r.payment, note: r.note || null, photo_path: null });
         }
+      }
+      // 3) حذف المصاريف التي أنشأتها قاعدة مكررة في يوم أنشأت فيه القاعدة الأصلية مصروفها
+      if (dups.length) {
+        const from = dups.reduce((m, x) => (x.r.start < m ? x.r.start : m), today);
+        const rows = await db.listExpenses(from, today);
+        for (const { r, keepId } of dups) {
+          for (const x of rows.filter(x => (x.invoice_no || '').startsWith(`auto:${r.id}:`))) {
+            if (rows.some(y => y.invoice_no === `auto:${keepId}:${x.day}`)) await db.deleteExpense(x.id);
+          }
+        }
+      }
+      // 4) نفس القاعدة أنشأت نفس اليوم مرتين (الهاتفان معاً): نحذف النسخة الزائدة
+      const rows2 = await db.listExpenses(keep.reduce((m, r) => (r.start < m ? r.start : m), today), today);
+      const seen = new Set();
+      for (const x of rows2.filter(x => (x.invoice_no || '').startsWith('auto:')).sort((a, b) => a.id - b.id)) {
+        if (seen.has(x.invoice_no)) await db.deleteExpense(x.id); else seen.add(x.invoice_no);
       }
     } catch (e) { console.error('recurring', e); }
     finally { setTimeout(() => { recRun = null; }, 30000); }
@@ -509,9 +539,10 @@ export async function renderExpenseForm(view, idArg) {
       const recBox = $('#rec');
       if (recBox && recBox.checked) {
         const rules = (await db.getSettings()).recurring || [];
-        rules.push({ id: Date.now().toString(36), supplier: row.supplier, category: row.category, payment: row.payment, note: row.note,
-          start: row.day, ...Object.fromEntries(EXP_RATES.map(x => [x.k, st[x.k]])) });
-        await db.saveSettings({ recurring: rules });
+        const nr = { id: Date.now().toString(36), supplier: row.supplier, category: row.category, payment: row.payment, note: row.note,
+          start: row.day, ...Object.fromEntries(EXP_RATES.map(x => [x.k, st[x.k]])) };
+        // لا نضيف قاعدة موجودة من قبل (نفس المورد ونفس المبلغ)
+        if (!rules.some(r => recSig(r) === recSig(nr))) { rules.push(nr); await db.saveSettings({ recurring: rules }); }
       }
       setDirty(false);
       toast(t('saved'));
