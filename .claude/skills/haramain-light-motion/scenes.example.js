@@ -3,7 +3,7 @@ const heart=(at,style)=>`<svg class="icon" data-in="${at}" data-fx="pop" data-dr
 // notes scene timing
 const M0=2.5, MD=1.15;
 const notesParts=[], notesWash=[[0,'#FFFFFF']], moms=[];
-NOTES.forEach((n,i)=>{const s0=M0+i*MD, s1=s0+0.95, dx=(2-i)*170, dy=1480-870;
+NOTES.forEach((n,i)=>{const s0=M0+i*MD, s1=s0+0.95, dx=(2-i)*170, dy=1385-870;
  notesWash.push([s0,n[3]]);
  n[4].forEach(t=>notesParts.push({type:t,mode:'burst',n:n[4].length>1?8:14,at:s0+0.1,x:540,y:870,size:95,speed:620,life:1.6}));
  moms.push(`<div class="mom" data-mom="${s0},${s1},${dx},${dy},${130/460}"><img src="img/${n[0]}.png"></div>`);
@@ -62,5 +62,6 @@ window.SCENES=[
  cap:'وفّر 36 ألف دينار، اطلبه الآن', capS:.04,capE:.6}
 ];
 
-const VD=[1.814, 5.182, 2.648, 3.808, 2.139, 2.534, 7.701], REAL=[3.2, 5.882, 3.348, 4.508, 3.2, 3.234, 9.201], CAPS=["تحب عطر ناكسوس من زيرجوف؟", "سره في نوتاته: حمضيات، تبغ، خزامى، عسل، وفانيلا", "لكن سعره 48 ألف دينار!", "الحل: كينغ توباكو من لافيرن، بديل أرخص مستوحى منه", "نفس النوتات الخمس، كلها فيه", "وثباته عالٍ، وفوحانه قوي", "بـ12 ألف دينار فقط، وفّر 36 ألفاً. اطلبه الآن، والتوصيل لكل الولايات"];
-SCENES.forEach((s,i)=>{s.speed=s.dur/REAL[i]; s.vd=VD[i]; s.cap=CAPS[i];});
+const VOFF=[0, 0.29, 0.205, 0.17, 0.105, 0.1, 0.04];
+const VD=[2.24, 5.83, 4.13, 4.45, 2.3, 2.73, 7.74], REAL=[2.53, 6.325, 4.505, 4.725, 2.505, 2.87, 8.68], CAPS=["تحب عطر ناكسوس من Xerjoff؟", "سره في نوتاته: حمضيات، تبغ، خزامى، عسل، وفانيلا", "لكن سعره 48 ألف دينار!", "الحل: King Tobacco من Laverne، بديل أرخص مستوحى منه", "نفس النوتات الخمس، كلها فيه", "وثباته عالٍ، وفوحانه قوي", "بـ12 ألف دينار فقط، وفّر 36 ألفاً. اطلبه الآن، والتوصيل لكل الولايات"];
+SCENES.forEach((s,i)=>{s.speed=s.dur/REAL[i]; s.vd=VD[i]; s.cap=CAPS[i]; s.voff=VOFF[i];});
