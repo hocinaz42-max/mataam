@@ -10,6 +10,9 @@ const RATE_LABEL = r => fmtPct(r);
 // =====================================================================
 const mondayOf = d => addDays(d, -((new Date(d + 'T12:00:00').getDay() + 6) % 7));
 
+const daysBetween = (a, b) => Math.round((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / 864e5);
+const weekdayOf = d => (new Date(d + 'T12:00:00').getDay() + 6) % 7;   // 0 = الإثنين
+const WEEKDAYS = () => t('weekdaysLong');
 let supFilter = '';
 let forceEditId = null;   // لتصحيح مجموع خانة تراكمية بدل الإضافة عليها
 
@@ -27,7 +30,7 @@ export function runRecurring() {
       for (const r of all) {
         const k = recSig(r), first = bySig[k];
         if (!first) { bySig[k] = { ...r, skip: [...(r.skip || [])] }; keep.push(bySig[k]); }
-        else { first.skip = [...new Set([...first.skip, ...(r.skip || [])])]; if (r.start < first.start) first.start = r.start; dups.push({ r, keepId: first.id }); }
+        else { first.skip = [...new Set([...first.skip, ...(r.skip || [])])]; dups.push({ r, keepId: first.id }); }
       }
       if (dups.length) await db.saveSettings({ recurring: keep });
       const today = isoDay();
@@ -37,10 +40,15 @@ export function runRecurring() {
         for (let d = addDays(r.start, 7); d <= today && days.length < 260; d = addDays(d, 7)) days.push(d);
         if (!days.length) continue;
         const pre = `auto:${r.id}:`;
-        const have = new Set((await db.listExpenses(r.start, today)).map(x => x.invoice_no).filter(n => n && n.startsWith(pre)));
+        const range = await db.listExpenses(addDays(r.start, -3), addDays(today, 3));
+        const have = new Set(range.map(x => x.invoice_no).filter(n => n && n.startsWith(pre)));
+        const sk = supKey(r.supplier);
         for (const d of days) {
           const mark = pre + d;
           if (have.has(mark) || (r.skip || []).includes(d)) continue;
+          // سُجّل نفس المورد بيدكم قريباً من هذا اليوم (±3 أيام): لا نضيف نسخة تلقائية
+          if (sk && range.some(x => !(x.invoice_no || '').startsWith('auto:') && supKey(x.supplier) === sk
+              && Math.abs(daysBetween(x.day, d)) <= 3)) continue;
           // تحقق أخير قبل الإضافة: ربما أضافه هاتف الشريك في نفس اللحظة
           if ((await db.listExpenses(d, d)).some(x => x.invoice_no === mark)) continue;
           await db.saveExpense({ day: d, category: r.category, supplier: r.supplier || null, invoice_no: mark,
@@ -174,6 +182,7 @@ export async function renderExpenses(view, arg) {
     ${recRules.length ? `<section class="card">
       <h3>🔁 ${t('recurringTitle')}</h3>
       ${recRules.map(r => `<div class="line"><span>${esc(r.supplier || catName(catBy[r.category]))} · ${fmtMoney(computeExpense(r).ttc)} · ${r.payment === 'cash' ? '💶' : '🏦'}</span>
+        <select class="chip" data-recday="${esc(r.id)}" aria-label="${t('recurringDay')}">${WEEKDAYS().map((n, i) => `<option value="${i}" ${weekdayOf(r.start) === i ? 'selected' : ''}>${n}</option>`).join('')}</select>
         <button type="button" class="chip" data-recdel="${esc(r.id)}">✖ ${t('stop')}</button></div>`).join('')}
       <p class="muted small">${t('recurringHint')}</p>
     </section>` : ''}
@@ -188,6 +197,19 @@ export async function renderExpenses(view, arg) {
     if (!confirm(`${t('deleteConfirm')}\n\n${label}`)) return;
     try { await db.deleteExpense(r.id); await skipAuto(r.invoice_no); toast(t('deleted')); renderExpenses(view, arg); }
     catch (e) { console.error(e); toast(t('saveError'), 'err'); }
+  });
+  view.querySelectorAll('[data-recday]').forEach(sel => sel.onchange = async () => {
+    const want = Number(sel.value);
+    const rules = (await db.getSettings()).recurring || [];
+    const r = rules.find(x => x.id === sel.dataset.recday); if (!r) return;
+    // تاريخ بداية جديد: آخر يوم من الأيام المختارة قبل اليوم، فيبدأ التكرار من الأسبوع القادم
+    let st = isoDay(); while (weekdayOf(st) !== want) st = addDays(st, -1);
+    r.start = st;
+    await db.saveSettings({ recurring: rules });
+    // نحذف ما أُضيف تلقائياً من هذه القاعدة بعد البداية الجديدة في يوم غير اليوم المختار
+    for (const x of await db.listExpenses(addDays(st, 1), addDays(isoDay(), 7)))
+      if ((x.invoice_no || '').startsWith(`auto:${r.id}:`) && weekdayOf(x.day) !== want) await db.deleteExpense(x.id);
+    toast(t('saved')); renderExpenses(view, arg);
   });
   view.querySelectorAll('[data-recdel]').forEach(b => b.onclick = async () => {
     if (!confirm(t('recurringStopConfirm'))) return;
@@ -536,6 +558,13 @@ export async function renderExpenseForm(view, idArg) {
         }
       }
       await db.saveExpense(row);
+      // مصروف سجّلتموه بيدكم يعوّض النسخة التلقائية لنفس المورد (±3 أيام)
+      if (!(row.invoice_no || '').startsWith('auto:') && supKey(row.supplier)) {
+        const near = (await db.listExpenses(addDays(st.day, -3), addDays(st.day, 3)))
+          .filter(x => x.id !== row.id && (x.invoice_no || '').startsWith('auto:') && supKey(x.supplier) === supKey(row.supplier))
+          .sort((a, b) => Math.abs(daysBetween(a.day, st.day)) - Math.abs(daysBetween(b.day, st.day)))[0];
+        if (near) { await db.deleteExpense(near.id); await skipAuto(near.invoice_no); toast(t('autoReplaced')); }
+      }
       const recBox = $('#rec');
       if (recBox && recBox.checked) {
         const rules = (await db.getSettings()).recurring || [];

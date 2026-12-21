@@ -148,7 +148,10 @@ const dict = {
     freqHint: 'يُحفظ لهذا المورد (كل مصاريفه). وإن لم تكتب مورداً فيُحفظ للفئة.',
     pickCatFirst: 'اختر الفئة أولاً',
     recurringTitle: 'مصاريف تتكرر تلقائياً كل أسبوع',
-    recurringHint: 'تُضاف تلقائياً في نفس اليوم كل أسبوع (🤖). لتغيير مبلغ أسبوع واحد عدّله من القائمة.',
+    recurringDay: 'يوم التكرار',
+    weekdaysLong: ['كل إثنين', 'كل ثلاثاء', 'كل أربعاء', 'كل خميس', 'كل جمعة', 'كل سبت', 'كل أحد'],
+    autoReplaced: 'حُذفت النسخة التلقائية لنفس المورد (سجّلتموها بيدكم) ✓',
+    recurringHint: 'تُضاف تلقائياً كل أسبوع في اليوم الذي تختاره (🤖). إذا سجّلتم نفس المورد بيدكم في نفس الأسبوع، لا تُضاف النسخة التلقائية.',
     accumCheck: 'خانة واحدة في الشهر لهذا المورد (يجمع المبالغ)',
     accumHint: 'كل مبلغ تكتبه لهذا المورد يُضاف على خانة هذا الشهر بدل سطر جديد. التواريخ والمبالغ تُكتب في الملاحظة.',
     accumFirst: 'لا توجد خانة لهذا الشهر بعد: هذا المبلغ سيكون أول مبلغ فيها.',
@@ -509,7 +512,10 @@ const dict = {
     freqHint: 'Enregistré pour ce fournisseur (toutes ses dépenses). Sans fournisseur : pour la catégorie.',
     pickCatFirst: "Choisissez d'abord la catégorie",
     recurringTitle: 'Dépenses récurrentes chaque semaine',
-    recurringHint: 'Ajoutées automatiquement le même jour chaque semaine (🤖). Pour changer un montant, modifiez la ligne.',
+    recurringDay: 'Jour de répétition',
+    weekdaysLong: ['Chaque lundi', 'Chaque mardi', 'Chaque mercredi', 'Chaque jeudi', 'Chaque vendredi', 'Chaque samedi', 'Chaque dimanche'],
+    autoReplaced: 'Copie automatique du même fournisseur supprimée (saisie à la main) ✓',
+    recurringHint: 'Ajoutées automatiquement chaque semaine le jour choisi (🤖). Si vous saisissez le même fournisseur à la main la même semaine, la copie automatique n’est pas ajoutée.',
     accumCheck: 'Une seule ligne par mois pour ce fournisseur (cumul)',
     accumHint: 'Chaque montant saisi pour ce fournisseur s’ajoute à la ligne du mois. Dates et montants vont dans la note.',
     accumFirst: 'Pas encore de ligne ce mois-ci : ce montant sera le premier.',
@@ -733,6 +739,7 @@ export function setLang(l) {
 
 export function t(key, vars = {}) {
   const s = (dict[lang] && dict[lang][key]) ?? dict.ar[key] ?? key;
+  if (typeof s !== 'string') return s;
   return s.replace(/\{(\w+)\}/g, (_, k) => '\u2068' + (vars[k] ?? '') + '\u2069');
 }
 
