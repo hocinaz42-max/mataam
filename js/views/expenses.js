@@ -528,6 +528,21 @@ export async function renderExpenseForm(view, idArg) {
     if (!st.category) { toast(t('needCategory'), 'err'); return; }
     if (!split) syncSimple();
     if (computeExpense(st).ttc <= 0) { toast(t('needAmount'), 'err'); return; }
+    // تنبيه: نفس المورد ونفس المبلغ تقريباً مسجّل قبل أيام (تسجيل مرتين بالغلط)
+    if ((isNew || addMode) && supKey(st.supplier)) {
+      try {
+        const amt = computeExpense(st).ttc, near = (a, b) => Math.abs(a - b) <= Math.max(1, b * 0.03);
+        const hits = [];
+        for (const x of await db.listExpenses(addDays(st.day, -3), addDays(st.day, 3))) {
+          if (supKey(x.supplier) !== supKey(st.supplier) || (x.invoice_no || '').startsWith('auto:')) continue;
+          const lines = [...String(x.note || '').matchAll(/^(\d\d)\/(\d\d): ([\d.,]+) €\s*$/gm)];
+          if (lines.length) { for (const m of lines) { const d = `${x.day.slice(0, 4)}-${m[2]}-${m[1]}`; const v = Number(m[3].replace(',', '.'));
+              if (Math.abs(daysBetween(d, st.day)) <= 3 && near(amt, v)) hits.push(`${m[1]}/${m[2]}: ${fmtMoney(v)}`); } }
+          else if (x.id !== st.id && near(amt, computeExpense(x).ttc)) hits.push(`${x.day.slice(8)}/${x.day.slice(5, 7)}: ${fmtMoney(computeExpense(x).ttc)}`);
+        }
+        if (hits.length && !confirm(t('dupWarn', { s: st.supplier.trim(), list: hits.join(' · ') }))) return;
+      } catch (e) { console.error('dup check', e); }
+    }
     const btn = $('#save');
     btn.disabled = true; btn.textContent = t('saving');
     try {
