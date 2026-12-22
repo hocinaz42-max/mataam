@@ -1,6 +1,6 @@
 // يحفظ ملفات التطبيق في الهاتف ليفتح بسرعة حتى مع إنترنت ضعيف.
 // غيّر رقم النسخة عند كل تحديث للتطبيق.
-const VERSION = 'v48';
+const VERSION = 'v49';
 const CACHE = 'mataam-' + VERSION;
 const FILES = [
   './', './index.html', './manifest.webmanifest', './css/style.css',
