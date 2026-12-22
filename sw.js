@@ -1,6 +1,6 @@
 // يحفظ ملفات التطبيق في الهاتف ليفتح بسرعة حتى مع إنترنت ضعيف.
 // غيّر رقم النسخة عند كل تحديث للتطبيق.
-const VERSION = 'v47';
+const VERSION = 'v48';
 const CACHE = 'mataam-' + VERSION;
 const FILES = [
   './', './index.html', './manifest.webmanifest', './css/style.css',
@@ -11,7 +11,7 @@ const FILES = [
   './js/views/payroll.js', './js/views/more.js',
   './js/views/partners.js', './js/views/cash.js',
     './js/views/bank.js',
-  './js/views/debts.js', './js/finance.js',
+  './js/views/debts.js', './js/finance.js', './js/insights.js', './js/views/insights.js',
   './js/views/home.js', './js/views/reports.js', './js/report.js', './js/lazy.js', './js/ocr.js',
   './vendor/chart.min.js',
   './fonts/cairo-arabic-400-normal.woff2', './fonts/cairo-arabic-700-normal.woff2',

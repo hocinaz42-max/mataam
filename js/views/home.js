@@ -2,6 +2,7 @@ import { t, fmtMoney, fmtMonth, fmtDays, getLang } from '../i18n.js';
 import { db, METHODS, computeSale, isoDay, addDays, addMonths } from '../db.js';
 import { monthlySeries, computeCash } from '../finance.js';
 import { computeMonthTva } from './tva.js';
+import { computeInsights } from '../insights.js';
 import { loadScript } from '../lazy.js';
 import { $, esc, live } from '../ui.js';
 
@@ -73,7 +74,8 @@ export async function renderHome(view) {
   const pmTotal = Object.values(perMethod).reduce((a, b) => a + b, 0);
 
   const cur = months[months.length - 1];
-  const [cash, tva] = await Promise.all([computeCash(), computeMonthTva(thisMonth)]);
+  const [cash, tva, ins] = await Promise.all([computeCash(), computeMonthTva(thisMonth),
+    computeInsights().catch(e => { console.error('insights', e); return null; })]);
 
   view.innerHTML = `
     <h2 class="page-title">🏠 ${t('homeTitle')}</h2>
@@ -94,6 +96,8 @@ export async function renderHome(view) {
       <a class="kpi" href="#/tva"><small>🏛️ ${t('tvaShort')}</small><b>${fmtMoney(tva.toPay)}</b></a>
       <a class="kpi" href="#/partners/month"><small>📈 ${t('profitMonth')}</small><b class="${cur.profit < 0 ? 'neg-txt' : ''}">${fmtMoney(cur.profit)}</b></a>
     </section>
+
+    ${ins?.ready ? `<a class="card ins-home" href="#/insights"><span>🔮 ${t(ins.profit < 0 ? 'insLoss' : 'insProfit')}<small>${t('insOpen')}</small></span><b class="${ins.profit < 0 ? 'neg-txt' : 'pos-txt'}">${fmtMoney(ins.profit)}</b></a>` : ''}
 
     <section class="card">
       <h3>📅 ${t('dailyThisMonth')}</h3>

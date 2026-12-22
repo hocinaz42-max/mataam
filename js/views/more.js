@@ -3,6 +3,7 @@ import { t } from '../i18n.js';
 // صفحة "المزيد": باقي أقسام التطبيق
 export async function renderMore(view) {
   const tiles = [
+    { href: '#/insights', icon: '🔮', label: 'insTile', sub: 'insSub', color: 'green' },
     { href: '#/month', icon: '📅', label: 'navMonth', sub: 'monthSub', color: 'orange' },
     { href: '#/partners', icon: '🤝', label: 'partnersTile', sub: 'partnersSub', color: 'blue' },
     { href: '#/cash', icon: '💶', label: 'cashTile', sub: 'cashSub', color: 'green' },

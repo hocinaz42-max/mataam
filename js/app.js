@@ -13,6 +13,7 @@ import { renderBank } from './views/bank.js';
 import { renderDebts } from './views/debts.js';
 import { renderHome } from './views/home.js';
 import { renderReports } from './views/reports.js';
+import { renderInsights } from './views/insights.js';
 import { $, esc, guard, liveDispatch, clearLive } from './ui.js';
 
 // ---------- الهيكل ----------
@@ -46,7 +47,7 @@ async function route() {
   }
   lastHash = location.hash;
   const [, name = 'home', arg, arg2] = (location.hash || '#/home').split('/');
-  const tab = { expense: 'expenses', employee: 'payroll', 'employee-edit': 'payroll', month: 'more', settings: 'more', partners: 'more', cash: 'more', bank: 'more', debts: 'more', tva: 'more', reports: 'more' }[name] || name;
+  const tab = { expense: 'expenses', employee: 'payroll', 'employee-edit': 'payroll', month: 'more', settings: 'more', partners: 'more', cash: 'more', bank: 'more', debts: 'more', tva: 'more', reports: 'more', insights: 'more' }[name] || name;
   document.querySelectorAll('.tabbar a').forEach(a => a.classList.toggle('active', a.dataset.tab === tab));
   if (cleanup) { try { cleanup(); } catch {} cleanup = null; }
   clearLive();
@@ -57,7 +58,7 @@ async function route() {
     const fn = { sales: renderSales, month: renderMonth, settings: renderSettings,
       expenses: renderExpenses, expense: renderExpenseForm, tva: renderTva,
       payroll: renderPayroll, employee: renderEmployee, 'employee-edit': renderEmployeeEdit, more: renderMore,
-      partners: renderPartners, cash: renderCash, bank: renderBank, debts: renderDebts, home: renderHome, reports: renderReports }[name] || renderHome;
+      partners: renderPartners, cash: renderCash, bank: renderBank, debts: renderDebts, home: renderHome, reports: renderReports, insights: renderInsights }[name] || renderHome;
     cleanup = await fn(view, arg, arg2);
   } catch (e) {
     console.error(e);

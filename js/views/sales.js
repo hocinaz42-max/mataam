@@ -13,6 +13,17 @@ const META = {
 
 const amountStr = n => { n = Number(n); return n ? (Number.isInteger(n) ? String(n) : n.toFixed(2).replace('.', ',')) : ''; };
 
+// ملخص اليوم المحفوظ لإرساله إلى الشريك
+function dayText(r) {
+  const plain = n => fmtMoney(n).replace(/[\u2066\u2069]/g, '');
+  const head = `*Manhattan — ${fmtDayLong(r.day)}*`;
+  if (r.closed) return `${head}\n${t('closedDay')}`;
+  const c = computeSale(r);
+  return [head, `${t('total')}: *${plain(c.total)}*`, '',
+    ...METHODS.filter(k => Number(r[k])).map(k => `• ${t(k)}: ${plain(r[k])}`), '',
+    `${t('net')}: ${plain(c.net)}`, ...(r.note ? [`📝 ${r.note}`] : [])].join('\n');
+}
+
 export async function renderSales(view, dayArg) {
   const today = isoDay();
   const day = /^\d{4}-\d{2}-\d{2}$/.test(dayArg || '') ? dayArg : today;
@@ -51,19 +62,23 @@ export async function renderSales(view, dayArg) {
         : `⏳ ${t('notRecorded')}`}
     </div>
 
+    ${existing ? `<a class="btn big wa" id="wa" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(dayText(existing))}">📤 ${t('waDay')}</a>` : ''}
+
     <label class="toggle card">
       <input type="checkbox" id="closed" ${state.closed ? 'checked' : ''}>
       <span class="sw"></span>
       <span>🔒 ${t('closedDay')}</span>
     </label>
 
+    <div id="ocrState" hidden></div>
     <section id="amounts" class="amounts" ${state.closed ? 'hidden' : ''}>
       ${METHODS.map(k => `
         <label class="amount ${META[k].color}">
           <span class="ic">${META[k].icon}</span>
           <span class="lbl"><b>${t(k)}</b>${t(k) !== META[k].code ? `<small>${META[k].code}</small>` : ''}</span>
           <span class="inp"><input inputmode="decimal" enterkeyhint="next" data-k="${k}" value="${amountStr(state[k])}" placeholder="0" dir="ltr"><i>€</i></span>
-        </label>`).join('')}
+        </label>
+        <div class="ocr-check" data-chk="${k}" hidden></div>`).join('')}
     </section>
 
     <section class="card totals" id="totals"></section>
@@ -137,6 +152,7 @@ export async function renderSales(view, dayArg) {
     inp.addEventListener('input', () => {
       inp.value = inp.value.replace(/[^\d.,]/g, '');
       state[inp.dataset.k] = parseAmount(inp.value);
+      view.querySelector(`[data-chk="${inp.dataset.k}"]`).hidden = true;
       drawTotals(); setDirty();
     });
     inp.addEventListener('focus', () => inp.select());
@@ -171,6 +187,35 @@ export async function renderSales(view, dayArg) {
 
   // ---------- قراءة الأرقام من الصورة (Gemini) ----------
   let ocrBusy = false;
+  // آخر ورقتين محفوظتين مع صورهما: يتعلّم منهما القارئ خط اليد
+  async function ocrExamples(past) {
+    const pick = past.filter(s => s.photo_path && !s.closed && METHODS.some(k => Number(s[k]))).slice(-2);
+    const load = Promise.all(pick.map(async s => {
+      try {
+        const b = await (await fetch(await db.photoUrl(s.photo_path))).blob();
+        return { blob: await compressImage(b, 1000, 0.8), amounts: Object.fromEntries(METHODS.filter(k => Number(s[k])).map(k => [k, Number(s[k])])) };
+      } catch { return null; }
+    }));
+    const slow = new Promise(res => setTimeout(() => res([]), 8000));   // إنترنت ضعيف: نقرأ بدون أمثلة
+    return (await Promise.race([load, slow])).filter(Boolean);
+  }
+  // مبلغ أكبر بكثير من كل ما سُجّل من قبل: غالباً فاصلة ضائعة
+  function unusual(past, k, v) {
+    const old = past.map(s => Number(s[k]) || 0).filter(Boolean);
+    return old.length >= 5 && v > Math.max(...old) * 2.5;
+  }
+  function drawChecks(keys, options, odd) {
+    view.querySelectorAll('[data-chk]').forEach(box => {
+      const k = box.dataset.chk;
+      box.hidden = !keys.includes(k);
+      box.innerHTML = box.hidden ? '' : `<span>⚠️ ${t(odd.includes(k) ? 'ocrOdd' : 'ocrCheck')}</span>
+        ${(options[k] || []).map(v => `<button type="button" class="chip" data-v="${v}">${fmtMoney(v)}</button>`).join('')}`;
+      box.querySelectorAll('[data-v]').forEach(b => b.onclick = () => {
+        const inp = view.querySelector(`[data-k="${k}"]`);
+        inp.value = amountStr(b.dataset.v); inp.dispatchEvent(new Event('input'));
+      });
+    });
+  }
   async function runOcr(auto = false) {
     if (ocrBusy) return;
     if (!settings.gemini_key) {
@@ -184,7 +229,8 @@ export async function renderSales(view, dayArg) {
       let blob = ocrPhoto || pendingPhoto;
       if (!blob && state.photo_path) blob = await (await fetch(await db.photoUrl(state.photo_path))).blob();
       if (!blob) return;
-      const { amounts, total, count, lines } = await readSheet(blob, settings.gemini_key);
+      const past = await db.listSales(addDays(day, -60), addDays(day, -1)).catch(() => []);
+      const { amounts, total, count, lines, check, options, status, date } = await readSheet(blob, settings.gemini_key, await ocrExamples(past));
       const seen = $('#ocrLines');
       seen.textContent = lines?.length ? `📄 ${t('ocrSeen')} ${lines.join(' · ')}` : '';
       seen.hidden = !lines?.length;
@@ -195,15 +241,23 @@ export async function renderSales(view, dayArg) {
         inp.value = amountStr(amounts[k]);
         inp.classList.toggle('ocr-filled', amounts[k] > 0);
       });
+      const odd = METHODS.filter(k => unusual(past, k, amounts[k]));
+      drawChecks([...new Set([...check, ...odd])], options, odd);
       drawTotals(); setDirty();
       const sum = METHODS.reduce((a, k) => a + amounts[k], 0);
       const warn = $('#ocrWarn');
       if (total != null && Math.abs(total - sum) > 0.009) {
-        warn.textContent = t('ocrTotalWarn', { w: fmtMoney(total), r: fmtMoney(sum) });
+        warn.textContent = t(status === 'agree' ? 'ocrTotalWrong' : 'ocrTotalWarn', { w: fmtMoney(total), r: fmtMoney(sum) });
         warn.hidden = false;
       } else warn.hidden = true;
+      const st = $('#ocrState');
+      const wrongDay = date && (date.d !== Number(day.slice(8)) || date.m !== Number(day.slice(5, 7)));
+      st.className = `status ${status === 'unsure' || wrongDay ? 'todo' : 'done'}`;
+      st.innerHTML = [t({ total: 'ocrOkTotal', agree: 'ocrOkAgree', unsure: 'ocrUnsure' }[status]),
+        wrongDay ? `📅 ${esc(t('ocrOtherDay', { a: `${date.d}/${date.m}`, b: fmtDayShort(day) }))}` : ''].filter(Boolean).join('<br>');
+      st.hidden = false;
       toast(t('ocrDone'), 'ok');
-      $('#amounts').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      $('#ocrState').scrollIntoView({ behavior: 'smooth', block: 'center' });
     } catch (err) {
       console.error(err);
       const map = { badkey: 'ocrBadKey', quota: 'ocrQuota', network: 'ocrNet', busy: 'ocrBusy' };

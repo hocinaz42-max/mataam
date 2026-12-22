@@ -463,3 +463,25 @@ a.card.alert { display: flex; flex-direction: column; }
 
 .chk-line { display: flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 700; }
 .chk-line input { width: 24px; height: 24px; accent-color: var(--violet, #7c3aed); }
+
+/* =================== التوقّع والهدف =================== */
+.ins-hero { background: #166534; color: #fff; display: flex; flex-direction: column; gap: 4px; padding: 20px; }
+.ins-hero.loss { background: #991b1b; }
+.ins-hero b { font-size: 2.9rem; line-height: 1.15; font-weight: 800; }
+.ins-hero strong { font-size: 1.2rem; }
+.ins-hero small { opacity: .9; margin-top: 6px; }
+.ins-cmp { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; margin: 10px 0; }
+.ins-cmp i { grid-column: 1 / -1; height: 12px; border-radius: 6px; }
+.ins-goal { display: grid; gap: 6px; font-weight: 600; }
+.ins-goal input { width: 100%; min-height: 54px; font-size: 1.4rem; font-weight: 800; text-align: center; border: 2px solid var(--line); border-radius: 14px; }
+.ins-out { margin: 10px 0 0; font-size: 1.1rem; } .ins-out b { font-size: 1.5rem; }
+.ins-ch span { display: flex; flex-direction: column; } .ins-ch small { color: var(--muted); }
+.ins-notes ul { margin: 0; padding-inline-start: 20px; font-size: .9rem; }
+.ins-notes li { margin: 4px 0; }
+.ins-home { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-weight: 700; }
+.ins-home small { display: block; color: var(--muted); font-weight: 400; } .ins-home b { font-size: 1.3rem; }
+.ins-btn { display: grid; place-items: center; }
+.btn.wa { display: grid; place-items: center; background: #15803d; border-color: #15803d; color: #fff; }
+
+.ocr-check { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: -4px; padding: 8px 12px; border-radius: 12px; background: #fef3c7; color: #78350f; font-weight: 600; font-size: .9rem; }
+.ocr-check .chip { min-height: 44px; color: var(--ink); }

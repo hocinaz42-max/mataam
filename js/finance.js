@@ -107,7 +107,7 @@ export async function computeProfit(from, to) {
 
 // المصروف التراكمي (خانة شهرية لمورد) يحمل في ملاحظته سطوراً مثل "07/12: 83 €".
 // نفصله إلى دفعاته حسب تاريخ كل دفعة، حتى لا تُحسب على البنك أو الصندوق دفعة قديمة (قبل رصيد البداية) من جديد.
-function expensePieces(x, from, to) {
+export function expensePieces(x, from, to) {
   const ttc = computeExpense(x).ttc;
   const yr = x.day.slice(0, 4);
   const pieces = [];
