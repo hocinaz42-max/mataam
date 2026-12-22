@@ -1,8 +1,18 @@
 // قراءة ورقة المبيعات المكتوبة باليد بالذكاء الاصطناعي (Google Gemini، مفتاح مجاني).
 // المفتاح محفوظ في إعدادات Supabase، ولا يراه إلا الشريكان (محمي بكلمة السر).
+import { parseBank } from './bankops.js';
 
 // القراءة الثانية بنموذج مختلف (رأي مستقل وحصة مجانية مستقلة)، والثالث أسرع للحسم أو عند الضغط
 const PLAN = [{ id: 'gemini-flash-latest', ms: 45000 }, { id: 'gemini-3.6-flash', ms: 45000 }, { id: 'gemini-flash-lite-latest', ms: 30000 }];
+
+const bankPrompt = day => `This is a screenshot of the transaction list of a French bank app (Qonto), taken on ${day}.
+List every transaction whose amount is fully visible, top to bottom, one row each. Never merge, skip or invent rows.
+- date: YYYY-MM-DD, from the day header above the row. "Aujourd'hui" = ${day}, "Hier" = the day before. A header without a year is the most recent such date not after ${day}.
+- time: HH:MM as shown.
+- name: the merchant or counterparty, as written.
+- type: the small text under the name (Carte, Frais, Prélèvement entrant, Virement, Revenu...).
+- amount: signed number with a dot as decimal separator; negative when the screen shows a minus, positive when it shows a plus.
+Reply with only this JSON: {"rows":[{"date":string,"time":string,"name":string,"type":string,"amount":number}]}`;
 
 const PROMPT = `This photo shows a daily sales sheet from a fast-food restaurant in France (often handwritten, sometimes a printed Z ticket).
 Each line is a payment channel and an amount in euros. Labels are often abbreviated or misspelled: match each label to the closest channel by meaning and shape, never skip a line because its label is unusual.
@@ -23,6 +33,7 @@ How to read:
 6. If a date is written on the sheet, put it in "date" as DD/MM, otherwise null.
 Reply with only this JSON:
 {"date":string|null,"lines":[{"label":string,"amount":string,"channel":"cb"|"esp"|"uber_eats"|"livraison"|"ticket_restaurant"|"total"|"other","unsure":boolean,"alt":string|null}]}`;
+
 
 const toBase64 = blob => new Promise((res, rej) => {
   const r = new FileReader();
@@ -122,7 +133,7 @@ async function enhance(blob) {
   return new Promise((res, rej) => c.toBlob(x => (x ? res(x) : rej(new Error('blob'))), 'image/jpeg', 0.92));
 }
 
-async function ask(model, ms, body, apiKey) {
+async function ask(model, ms, body, apiKey, read = parse) {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), ms);
   let res;
@@ -147,7 +158,7 @@ async function ask(model, ms, body, apiKey) {
     throw new OcrError('fail', m);
   }
   const text = j.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
-  try { return { r: parse(JSON.parse(text.replace(/^```(?:json)?|```$/g, '').trim())) }; }
+  try { return { r: read(JSON.parse(text.replace(/^```(?:json)?|```$/g, '').trim())) }; }
   catch { return { err: new OcrError('fail', text.slice(0, 200)), next: true }; }
 }
 
@@ -179,4 +190,17 @@ export async function readSheet(blob, apiKey, examples = []) {
   if (reads.length) return combine(reads);
   if (lastErr) throw lastErr;
   return { count: 0, lines: [], amounts: {}, total: null, check: [], options: {}, status: 'unsure', date: null };
+}
+
+// صورة من تطبيق البنك ← قائمة العمليات
+export async function readBank(blob, apiKey, day) {
+  if (!apiKey) throw new OcrError('nokey');
+  const body = makeBody([{ text: bankPrompt(day) }, await image(blob)]);
+  let lastErr;
+  for (const { id, ms } of PLAN) {
+    const out = await ask(id, ms, body, apiKey, r => parseBank(r, day));
+    if (!out.err) return out.r;
+    lastErr = out.err;
+  }
+  throw lastErr;
 }

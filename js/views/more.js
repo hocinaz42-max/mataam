@@ -8,6 +8,7 @@ export async function renderMore(view) {
     { href: '#/partners', icon: '🤝', label: 'partnersTile', sub: 'partnersSub', color: 'blue' },
     { href: '#/cash', icon: '💶', label: 'cashTile', sub: 'cashSub', color: 'green' },
     { href: '#/bank', icon: '🏦', label: 'bankTile', sub: 'bankSub', color: 'blue' },
+    { href: '#/cb', icon: '💳', label: 'cbTile', sub: 'cbSub', color: 'orange' },
     { href: '#/debts', icon: '📒', label: 'debtsTile', sub: 'debtsSub', color: 'blue' },
     { href: '#/reports', icon: '📊', label: 'reportsTile', sub: 'reportsSub', color: 'purple' },
     { href: '#/tva', icon: '🏛️', label: 'navTva', sub: 'tvaSub', color: 'blue' },
